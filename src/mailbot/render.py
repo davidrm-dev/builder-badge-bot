@@ -213,8 +213,21 @@ background:transparent;color:var(--ink);border:1px solid transparent;text-align:
 .preview .quote{max-width:46ch;margin:6px auto 0}
 .ver{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:#3fd0a8;color:#08261d}
 .ver.no{background:var(--empty);color:var(--mute)}
-.radio{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:8px 0}
-.radio input{width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--accent)}
+.radio{display:flex;gap:12px;align-items:center;font-weight:500;margin:0;padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;transition:border-color .15s,background-color .15s}
+.radio:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.radio:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--bg))}
+.radio:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+.radios{border:0;padding:0;margin:0;display:grid;gap:8px}
+.radios legend{font-weight:600;margin-bottom:8px;padding:0}
+.ico{flex:none;vertical-align:-3px}
+.ico-title{display:flex;align-items:center;gap:10px}
+.ico-tile{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.radio input{appearance:none;-webkit-appearance:none;width:20px;height:20px;min-height:0;flex:none;margin:0;padding:0;border:2px solid var(--line);border-radius:50%;background:var(--bg);display:grid;place-items:center;cursor:pointer;transition:border-color .15s}
+.radio input::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .15s}
+.radio input:checked{border-color:var(--accent)}
+.radio input:checked::before{transform:scale(1)}
+.radio input:focus-visible{outline:none}
+@media(forced-colors:active){.radio input:checked::before{background:CanvasText}}
 .hist{list-style:none;padding:0;margin:0}.hist li{padding:10px 0;border-bottom:1px solid var(--line)}
 .code{font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.06em;background:var(--bg);padding:10px 14px;border-radius:8px;display:inline-block;user-select:all}
 details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}

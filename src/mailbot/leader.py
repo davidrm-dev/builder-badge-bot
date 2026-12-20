@@ -65,6 +65,21 @@ def qualifies(st: Student, inc: dict, today: date) -> bool:
     return True
 
 
+# Íconos de trazo (24x24, currentColor). Decorativos: siempre van junto a un texto.
+_ICON_PATHS = {
+    "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+    "refresh": '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
+}
+
+
+def icon(name: str, size: int = 18) -> str:
+    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            f'{_ICON_PATHS[name]}</svg>')
+
+
 def qr_svg(url: str) -> str:
     return segno.make(url, error="m").svg_inline(scale=1, border=4, dark="#111114", light="#ffffff", omitsize=True)
 
@@ -178,21 +193,21 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     # ---- enlace de invitación con QR
     open_mode = join_mode == "open"
     modes = "".join(
-        f'<label class="radio"><input type="radio" name="mode" value="{m}"{" checked" if m == join_mode else ""}> {r.esc(t(lang, "l_mode_" + m))}</label>'
+        f'<label class="radio"><input type="radio" name="mode" value="{m}"{" checked" if m == join_mode else ""}><span>{r.esc(t(lang, "l_mode_" + m))}</span></label>'
         for m in ("approval", "invite", "open"))
-    invite_card = f"""<div class="card" id="invite" style="margin-top:28px">
+    invite_card = f"""<div class="card" id="invite" style="margin-top:24px">
   <div class="invite">
     <div><div class="qr" id="invite_qr" role="img" aria-label="{r.esc(t(lang, "l_invite_qr_alt"))}">{qr_svg(invite_url)}</div>
-    <a class="btn ghost" href="/leader/qr.png" style="margin-top:8px;width:152px">{r.esc(t(lang, "l_invite_qr"))}</a></div>
+    <a class="btn ghost" href="/leader/qr.png" style="margin-top:8px;width:152px">{icon("download")}{r.esc(t(lang, "l_invite_qr"))}</a></div>
     <div>
-      <h3 style="margin:0 0 6px">{r.esc(t(lang, "l_invite"))}</h3>
+      <h3 class="ico-title" style="margin:0 0 6px"><span class="ico-tile">{icon("link", 20)}</span>{r.esc(t(lang, "l_invite"))}</h3>
       <p class="small muted" id="invite_help" style="margin:0 0 10px">{r.esc(t(lang, "l_invite_" + join_mode))}</p>
       <div class="row"><input id="invite_url" readonly value="{r.esc(invite_url)}" onclick="this.select()" style="flex:3 1 260px;margin:0">
-      <button type="button" id="copy_invite" data-done="{r.esc(t(lang, "l_copied"))}" data-label="{r.esc(t(lang, "l_copy"))}">{r.esc(t(lang, "l_copy"))}</button></div>
+      <button type="button" id="copy_invite" data-done="{r.esc(t(lang, "l_copied"))}" data-label="{r.esc(t(lang, "l_copy"))}">{icon("copy")}<span>{r.esc(t(lang, "l_copy"))}</span></button></div>
       <form method="post" action="/leader/invite/new" data-act="invite" id="renew"{" hidden" if open_mode else ""} style="margin-top:10px">{_hidden(csrf)}
-      <button class="ghost">{r.esc(t(lang, "l_invite_new"))}</button></form>
+      <button class="ghost">{icon("refresh")}{r.esc(t(lang, "l_invite_new"))}</button></form>
       <form method="post" action="/leader/mode" data-act="mode" style="margin-top:14px">{_hidden(csrf)}
-      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:4px">{r.esc(t(lang, "l_mode"))}</legend>{modes}</fieldset>
+      <fieldset class="radios"><legend>{r.esc(t(lang, "l_mode"))}</legend>{modes}</fieldset>
       <noscript><button class="ghost">{r.esc(t(lang, "save"))}</button></noscript></form>
     </div>
   </div>
@@ -327,10 +342,10 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     <a class="btn ghost" href="/leader/export.csv">{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{r.esc(t(lang, "l_logout"))}</a>
   </div></div>
   {kpi_html}
+  {invite_card}
   <h2 style="margin:32px 0 4px">{r.esc(t(lang, "l_stages"))}</h2>
   <p class="small muted" style="margin:0">{r.esc(t(lang, "l_stages_help"))}</p>
   {stages_html}
-  {invite_card}
 </div></header>
 {requests_block}
 <section class="band" id="students"><div class="wrap">
@@ -501,7 +516,8 @@ LEADER_JS = r"""
   copy.addEventListener('click', function () {
     var i = $('#invite_url'); i.select();
     (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
-    copy.textContent = copy.dataset.done; setTimeout(function () { copy.textContent = copy.dataset.label; }, 2000);
+    var label = $('span', copy);
+    label.textContent = copy.dataset.done; setTimeout(function () { label.textContent = copy.dataset.label; }, 2000);
   });
 
   // ---------- tramos y búsqueda
