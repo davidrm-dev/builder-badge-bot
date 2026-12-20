@@ -23,6 +23,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -270,13 +271,18 @@ def cmd_deploy(args) -> None:
             print(f"✓ La identidad {cfg.get('sender_identity')} ya existe en SES; el stack no la toca.")
         except RuntimeError:
             pass
-    sh(["sam", "build", "--template-file", str(ROOT / "template.yaml")], capture=False)
-    sh(["sam", "deploy", "--stack-name", stack_name(cfg), "--region", region, "--resolve-s3",
+    # Carpeta de build corta: en Windows, una ruta de proyecto larga pasa el límite de 260 caracteres
+    # cuando pip descomprime dependencias (WinError 206).
+    build_dir = Path(tempfile.gettempdir()) / f"bbb-build-{slug}"
+    sh(["sam", "build", "--template-file", str(ROOT / "template.yaml"), "--build-dir", str(build_dir)], capture=False)
+    sh(["sam", "deploy", "--template-file", str(build_dir / "template.yaml"),
+        "--stack-name", stack_name(cfg), "--region", region, "--resolve-s3",
         "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset",
         *(["--no-confirm-changeset"] if args.yes else []),
         "--tags", "app=builder-badge-bot", f"group={slug}",
+        # SAM no acepta "SenderIdentity=" vacío: sin identidad que crear, se omite y queda el default ("")
         "--parameter-overrides", f"GroupSlug={slug}", f"SenderEmail={cfg['sender_email']}",
-        f"SenderIdentity={identity}"], capture=False)
+        *([f"SenderIdentity={identity}"] if identity else [])], capture=False)
     out = aws_json("cloudformation", "describe-stacks", "--stack-name", stack_name(cfg), region=region)
     outputs = {o["OutputKey"]: o["OutputValue"] for o in out["Stacks"][0].get("Outputs", [])}
     print("\n✓ Desplegado")
