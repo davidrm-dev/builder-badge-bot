@@ -369,6 +369,21 @@ def cmd_destroy(args) -> None:
     print("✓ Borrado.")
 
 
+def cmd_ext_zip(args) -> None:
+    """Empaqueta la extensión para subirla a la Chrome Web Store (archivos en la raíz del .zip)."""
+    import zipfile
+    src = ROOT / "extension"
+    version = json.loads((src / "manifest.json").read_text(encoding="utf-8"))["version"]
+    dist = ROOT / "store" / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    out = dist / f"builder-badge-coach-{version}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.iterdir()):
+            if f.is_file() and not f.name.startswith("."):
+                z.write(f, f.name)
+    print(f"✓ Paquete listo: {out.relative_to(ROOT)}")
+
+
 def main() -> None:
     # La consola de Windows usa cp1252 por defecto y se cae con ✓/✗: forzamos UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -392,11 +407,12 @@ def main() -> None:
     inv.add_argument("--new", action="store_true")
     sub.add_parser("identity")
     sub.add_parser("ses-request")
+    sub.add_parser("ext-zip", help="empaqueta la extensión para la Chrome Web Store")
     ds = sub.add_parser("destroy")
     ds.add_argument("--yes", action="store_true")
     args = p.parse_args()
     {"doctor": cmd_doctor, "init": cmd_init, "costs": cmd_costs, "deploy": cmd_deploy, "identity": cmd_identity, "invite": cmd_invite,
-     "ses-request": cmd_ses_request, "destroy": cmd_destroy}[args.cmd](args)
+     "ses-request": cmd_ses_request, "destroy": cmd_destroy, "ext-zip": cmd_ext_zip}[args.cmd](args)
 
 
 if __name__ == "__main__":

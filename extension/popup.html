@@ -18,14 +18,14 @@ li{padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space
 <body><div class="stripe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <main>
   <section id="status" hidden>
-    <div class="big" id="count">–</div><div class="muted">de 21 badges</div>
+    <div class="big" id="count">–</div><div class="muted" id="of">de 21 badges</div>
     <ul id="today"></ul>
     <p class="muted" id="cutoff"></p>
     <button id="reset" style="background:#fff;color:#111114;border:1px solid #d9d9e0">Cambiar código</button>
   </section>
   <section id="setup" hidden>
     <h1>Conecta la extensión</h1>
-    <p class="muted">Abre tu panel del coach (el enlace de tu último correo), copia el código de la extensión y pégalo aquí.</p>
+    <p class="muted">Abre tu página «Mi avance» del coach (el enlace de tu último correo) y toca «Conectar la extensión». Si no funciona, copia de ahí la dirección y el código y pégalos aquí.</p>
     <label for="url">Dirección del coach de tu grupo</label><input id="url" placeholder="https://….lambda-url.….on.aws">
     <label for="token">Código</label><input id="token">
     <button id="save">Guardar</button>

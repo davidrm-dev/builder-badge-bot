@@ -1,0 +1,99 @@
+# Privacidad de la extensión Builder Badge Coach
+
+*English below.*
+
+Builder Badge Coach es una extensión opcional para estudiantes de un AWS Student Builder Group que usan el
+coach de badges de su grupo. No es un producto de Amazon Web Services ni está afiliada a AWS.
+
+## Qué hace
+
+En `builder.aws.com` detecta tres cosas:
+
+- que abriste Builder Center con tu sesión iniciada (una vez al día),
+- que abriste un artículo y te quedaste al menos 30 segundos,
+- que tocaste un botón de "Me gusta".
+
+Cuando pasa una de ellas, le envía al coach de tu grupo el nombre de la tarea (`visit`, `read` o `like`).
+El coach la guarda con la fecha para llevar tus rachas.
+
+## Qué datos envía y a dónde
+
+- **El nombre de la tarea** (`visit`, `read` o `like`).
+- **Un código de conexión** que identifica tu inscripción en el coach.
+
+Los envía solo a la dirección del coach de tu grupo, la que conectaste tú desde tu página «Mi avance». Esa
+dirección es un servicio que tu líder despliega en su propia cuenta de AWS. Nada va a los autores de la
+extensión ni a terceros.
+
+## Qué nunca envía
+
+- El contenido de lo que lees: artículos, comentarios, mensajes.
+- Datos de otras personas.
+- Tu historial de navegación ni lo que haces en otros sitios. La extensión solo corre en `builder.aws.com` y
+  en la página del coach de tu grupo.
+
+## Qué guarda en tu navegador
+
+En el almacenamiento local de la extensión (`chrome.storage.local`): la dirección del coach, tu código de
+conexión y qué tareas ya se enviaron hoy, para no repetirlas. Se borra al quitar la extensión.
+
+## Lo que no hace
+
+- No vende ni comparte datos.
+- No los usa para publicidad ni para nada distinto de tus rachas en el coach.
+- No descarga ni ejecuta código remoto.
+
+## Cómo dejar de usarla
+
+- Para desconectarla, toca «Cambiar código» en la ventana de la extensión.
+- Para que tu código anterior deje de servir, toca «Generar otro código» en tu página del coach.
+- También puedes quitar la extensión desde `chrome://extensions`.
+
+Lo que el coach guarda de ti, y cómo borrarlo, está en [PRIVACIDAD.md](PRIVACIDAD.md).
+
+---
+
+# Builder Badge Coach extension privacy
+
+Builder Badge Coach is an optional extension for AWS Student Builder Group members who use their group's
+badge coach. It is not an Amazon Web Services product and is not affiliated with AWS.
+
+**What it does.** On `builder.aws.com` it detects three things:
+
+- that you opened Builder Center while signed in (once a day),
+- that you opened an article and stayed at least 30 seconds,
+- that you clicked a "Like" button.
+
+When one of them happens, it sends the task name (`visit`, `read` or `like`) to your group's coach, which
+stores it with the date to track your streaks.
+
+**What it sends and where.** It sends two things:
+
+- the task name,
+- a connection code that identifies your enrollment in the coach.
+
+They go only to your group's coach address, the one you connected from your "My progress" page. That
+address is a service your leader runs in their own AWS account. Nothing goes to the extension's authors or
+to third parties.
+
+**What it never sends:**
+
+- The content you read: articles, comments, messages.
+- Anyone else's data.
+- Your browsing history. The extension only runs on `builder.aws.com` and on your group's coach page.
+
+**What it stores in your browser.** The coach address, your connection code and which tasks were already
+sent today, in `chrome.storage.local`. They are removed when you remove the extension.
+
+**What it doesn't do:**
+
+- No selling or sharing of data.
+- No advertising.
+- No use beyond your coach streaks.
+- No remote code.
+
+**How to stop using it:**
+
+- Click "Cambiar código" in the extension popup to disconnect.
+- Click "Make a new code" on your coach page to make the old code useless.
+- Or remove the extension at `chrome://extensions`.

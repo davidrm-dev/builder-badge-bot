@@ -13,6 +13,8 @@ async function render() {
   $('status').hidden = !(url && token);
   if (!(url && token)) return;
   $('count').textContent = last?.count ?? '–';
+  // Pasadas las 21 de los premios, se muestran aparte (hay más badges que esas 21).
+  if (last?.count > 21) $('of').textContent = `badges: las 21 de los premios y ${last.count - 21} más`;
   $('cutoff').textContent = cutoffText();
   const today = last?.today || {};
   $('today').replaceChildren(...Object.keys(LABELS).filter((k) => k in today || !last).map((k) => {
