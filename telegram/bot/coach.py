@@ -13,10 +13,23 @@ from .i18n import CHEERS, MOTIVATION, normalize, t
 _METRIC_ICON = {
     "visit": "🔑",
     "like": "❤️",
-    "comment": "💬",
     "article_week": "📝",
+    "poll_week": "📊",
     "wish_vote_week": "💡",
 }
+
+
+def cutoff_local(tz: str) -> str:
+    """Hora local en la que cierra el día UTC actual (AWS cuenta las rachas en UTC)."""
+    from datetime import datetime, time, timezone
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(timezone.utc)
+    end = datetime.combine(now.date() + timedelta(days=1), time(0), tzinfo=timezone.utc)
+    try:
+        return end.astimezone(ZoneInfo(tz)).strftime("%H:%M")
+    except Exception:  # noqa: BLE001
+        return "00:00 UTC"
 
 
 def motivation(lang: str) -> str:
@@ -85,7 +98,7 @@ def streak_lines(store: Store, chat_id: int, today: date, earned: set[str], lang
     """Líneas de racha con icono, progreso numérico y pista de qué botón tocar."""
     lang = normalize(lang)
     lines = []
-    for metric in ("visit", "like", "comment"):
+    for metric in ("visit", "like"):
         targets = [b for b in cat.CATALOG if b.metric == metric and b.key not in earned]
         if not targets:
             continue
@@ -103,7 +116,7 @@ def streak_lines(store: Store, chat_id: int, today: date, earned: set[str], lang
                 missing=max(goal - streak, 0),
             )
         )
-    for metric in ("article_week", "wish_vote_week"):
+    for metric in ("poll_week", "wish_vote_week", "article_week"):
         targets = [b for b in cat.CATALOG if b.metric == metric and b.key not in earned]
         if not targets:
             continue
@@ -129,7 +142,7 @@ def streak_feedback(store: Store, chat_id: int, task: str, today: date, lang: st
     y cuánto falta para la próxima badge de esa métrica."""
     lang = normalize(lang)
     # Determinar la métrica que corresponde a esta tarea
-    metric = task  # visit, like, comment son iguales; article_week y wish_vote_week también
+    metric = task  # la tarea y la métrica se llaman igual (visit, like, poll_week…)
     pending = [b for b in cat.CATALOG if b.metric == metric]
     if not pending:
         return t(lang, "cb_done")
@@ -140,7 +153,7 @@ def streak_feedback(store: Store, chat_id: int, task: str, today: date, lang: st
         # Ya tiene todas las badges de esta métrica
         return t(lang, "cb_done")
 
-    if metric in ("visit", "like", "comment"):
+    if metric in ("visit", "like"):
         streak = store.daily_streak(chat_id, metric, today)
         goal = min(b.target for b in remaining if b.target)
         icon = _METRIC_ICON[metric]
@@ -149,7 +162,7 @@ def streak_feedback(store: Store, chat_id: int, task: str, today: date, lang: st
                  streak=streak,
                  goal=goal,
                  missing=max(goal - streak, 0))
-    elif metric in ("article_week", "wish_vote_week"):
+    elif metric in ("poll_week", "wish_vote_week", "article_week"):
         weeks = store.weekly_streak(chat_id, metric, today)
         goal = min(b.target for b in remaining if b.target)
         icon = _METRIC_ICON[metric]
@@ -161,13 +174,16 @@ def streak_feedback(store: Store, chat_id: int, task: str, today: date, lang: st
     return t(lang, "cb_done")
 
 
-def daily_message(store: Store, chat_id: int, today: date, lang: str = "es") -> str:
+def daily_message(store: Store, chat_id: int, today: date, lang: str = "es", tz: str | None = None) -> str:
     lang = normalize(lang)
     earned = earned_keys(store, chat_id)
     done = store.tasks_done(chat_id, today)
     total_earned = store.badge_count(chat_id)
 
     lines: list[str] = [t(lang, "daily_title"), progress_line(lang, total_earned), ""]
+    if tz:
+        lines.append(t(lang, "daily_cutoff", time=cutoff_local(tz)))
+        lines.append("")
 
     # Rutina diaria — cada tarea incluye descripción de la acción concreta
     lines.append(t(lang, "daily_routine"))
@@ -205,7 +221,7 @@ def daily_message(store: Store, chat_id: int, today: date, lang: str = "es") -> 
     return "\n".join(lines)
 
 
-_WEEKLY_BADGE = {"article_week": "article_4w", "wish_vote_week": "wish_vote_4w"}
+_WEEKLY_BADGE = {"article_week": "article_4w", "wish_vote_week": "wish_vote_4w", "poll_week": "poll_4w"}
 
 
 def _weekly_pending(store: Store, chat_id: int, task: str, today: date, earned: set[str]) -> bool:

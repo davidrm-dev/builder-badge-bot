@@ -1,0 +1,2 @@
+# boto3 ya viene en el runtime de Lambda. tzdata garantiza las zonas horarias en cualquier imagen.
+tzdata==2025.2

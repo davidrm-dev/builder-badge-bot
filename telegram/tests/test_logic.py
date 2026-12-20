@@ -62,10 +62,10 @@ def test_tiers_are_reported_once(store):
 def test_next_targets_prioritises_phase_and_one_badge_per_metric(store):
     earned = {b.key for b in cat.CATALOG if b.phase == 1}
     targets = coach.next_targets(earned, limit=3)
-    metrics = [t.metric for t in targets]
+    metrics = [t.metric for t in targets if t.metric]  # las de un solo paso no tienen métrica
     assert len(set(metrics)) == len(metrics)
     assert all(t.phase >= 2 for t in targets)
-    assert targets[0].target == 7
+    assert next(t for t in targets if t.metric).target == 7
 
 
 def test_daily_message_marks_done_tasks(store):
@@ -138,3 +138,21 @@ def test_set_streak_replaces_previous_adjustment(store):
     # Ajustar de nuevo a 3: los sintéticos viejos se borran y se crean nuevos
     store.set_streak(chat, "like", 3, today)
     assert store.daily_streak(chat, "like", today) == 3
+
+
+def test_catalog_follows_december_2026_refresh():
+    keys = {b.key for b in cat.CATALOG}
+    assert len(cat.CATALOG) == 21
+    assert "comment_7" not in keys and {"visit_45", "like_45", "poll_4w", "avid_reader"} <= keys
+    retired = cat.match("activity_badge.comment.streak.7day", "")
+    assert retired is not None and retired.key == "comment_7"  # sigue contando si ya la tenías
+
+
+def test_today_is_utc_day():
+    from datetime import datetime, timezone
+
+    from bot.db import User
+    from bot.main import today_for
+
+    user = User(chat_id=1, alias=None, bp_id=None, name=None, tz="Pacific/Kiritimati", hour=9, minute=0, enabled=True, lang="es")
+    assert today_for(user) == datetime.now(timezone.utc).date()

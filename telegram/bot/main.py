@@ -58,7 +58,10 @@ def user_tz(user: User) -> ZoneInfo:
 
 
 def today_for(user: User) -> date:
-    return datetime.now(user_tz(user)).date()
+    """Día de racha: AWS Builder Center cuenta en UTC desde dic-2026, no en la hora local."""
+    from datetime import timezone
+
+    return datetime.now(timezone.utc).date()
 
 
 def lang_of(chat_id: int) -> str:
@@ -109,7 +112,6 @@ def routine_keyboard(chat_id: int, day: date, lang: str) -> InlineKeyboardMarkup
 _ADV_METRICS: tuple[tuple[str, str], ...] = (
     ("visit", "🔑"),
     ("like", "❤️"),
-    ("comment", "💬"),
 )
 
 
@@ -234,7 +236,7 @@ async def send_daily(bot, chat_id: int) -> None:
         return
     await bot.send_message(
         chat_id,
-        coach.daily_message(store, chat_id, day, lang),
+        coach.daily_message(store, chat_id, day, lang, tz=user.tz),
         parse_mode=ParseMode.MARKDOWN,
         reply_markup=routine_keyboard(chat_id, day, lang),
     )
@@ -417,7 +419,7 @@ async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     day = today_for(user)
     lang = normalize(user.lang)
     await update.message.reply_text(
-        coach.daily_message(store, user.chat_id, day, lang),
+        coach.daily_message(store, user.chat_id, day, lang, tz=user.tz),
         parse_mode=ParseMode.MARKDOWN,
         reply_markup=routine_keyboard(user.chat_id, day, lang),
     )
@@ -555,7 +557,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await query.answer()
         await context.bot.send_message(
             chat_id,
-            coach.daily_message(store, chat_id, day, lang),
+            coach.daily_message(store, chat_id, day, lang, tz=user.tz),
             parse_mode=ParseMode.MARKDOWN,
             reply_markup=routine_keyboard(chat_id, day, lang),
         )
@@ -669,7 +671,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await query.answer(feedback, show_alert=bool(feedback != t(lang, "cb_done")))
         try:
             await query.edit_message_text(
-                coach.daily_message(store, chat_id, day, lang),
+                coach.daily_message(store, chat_id, day, lang, tz=user.tz),
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=routine_keyboard(chat_id, day, lang),
             )

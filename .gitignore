@@ -6,3 +6,10 @@ data/
 .pytest_cache/
 .aws-sam/
 samconfig.toml
+
+# Edición email
+group.config.json
+src/group.config.json
+preview/
+.aws-sam/
+samconfig.toml

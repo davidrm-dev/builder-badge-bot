@@ -1,0 +1,187 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+from conftest import event
+
+
+def _signup(fake_api, outbox, **extra):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    form = {"email": "ana@uni.edu.co", "alias": "@anap", "hour": "8", "tz": "America/Bogota",
+            "cadence": "daily", "lang": "es", "share_progress": "1", "share_photo": "1", **extra}
+    resp = web.handler(event("POST", "/join", form=form), None)
+    assert resp["statusCode"] == 200, resp["body"][:300]
+    st = Store().students(include_pending=True)[0]
+    return st, tokens
+
+
+def test_signup_confirm_and_personal_page(aws, fake_api, outbox):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    assert st.status == "pending" and st.alias == "anap"
+    sent = list(outbox.glob("*-confirm.html"))
+    assert sent, "debe mandarse el correo de confirmación"
+    assert "Sí, soy yo" in sent[0].read_text(encoding="utf-8")
+
+    resp = web.handler(event("GET", "/c", query=f"t={tokens.make('confirm', st.sid)}"), None)
+    assert resp["statusCode"] == 303
+    st = Store().get(st.sid)
+    assert st.status == "active" and st.badge_count == 2
+
+    page = web.handler(event("GET", "/me", query=resp["headers"]["location"].split("?", 1)[1]), None)
+    assert page["statusCode"] == 200
+    assert "de 21 badges" in page["body"] and "Lo de hoy" in page["body"]
+
+
+def test_signup_rejects_unknown_alias_and_honeypot(aws, fake_api, outbox):
+    from mailbot import web
+
+    resp = web.handler(event("POST", "/join", form={"email": "a@b.co", "alias": "nadie"}), None)
+    assert resp["statusCode"] == 400 and "No encontré" in resp["body"]
+    resp = web.handler(event("POST", "/join", form={"email": "a@b.co", "alias": "x", "website": "spam"}), None)
+    assert resp["statusCode"] == 200 and not list(outbox.glob("*.html"))
+
+
+def test_checkin_updates_streak_cache_and_undo(aws, fake_api, outbox):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    t = tokens.make("me", st.sid)
+    web.handler(event("POST", "/me/check", form={"t": t, "task": "visit"}), None)
+    assert Store().get(st.sid).streak_visit == 1
+    web.handler(event("POST", "/me/check", form={"t": t, "task": "visit", "undo": "1"}), None)
+    assert Store().get(st.sid).streak_visit == 0
+    bad = web.handler(event("POST", "/me/check", form={"t": t + "x", "task": "visit"}), None)
+    assert bad["statusCode"] == 400
+
+
+def test_one_click_unsubscribe(aws, fake_api, outbox):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    resp = web.handler(event("POST", "/u", query=f"t={tokens.make('unsub', st.sid)}",
+                             form={"List-Unsubscribe": "One-Click"}), None)
+    assert resp["statusCode"] == 200
+    assert Store().get(st.sid).status == "unsubscribed"
+
+
+def test_extension_checkin_and_revocation(aws, fake_api, outbox):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    tok = tokens.make("ext", st.sid, v=1)
+    resp = web.handler(event("POST", "/api/checkin", headers={"authorization": f"Bearer {tok}"},
+                             body=json.dumps({"task": "like"})), None)
+    data = json.loads(resp["body"])
+    assert data["ok"] and data["added"]
+    web.handler(event("POST", "/me/ext", form={"t": tokens.make("me", st.sid)}), None)
+    resp = web.handler(event("POST", "/api/checkin", headers={"authorization": f"Bearer {tok}"},
+                             body=json.dumps({"task": "like"})), None)
+    assert resp["statusCode"] == 401
+
+
+def test_leader_login_dashboard_incentives(aws, fake_api, outbox):
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    Store().update(st.sid, badge_count=8)
+
+    resp = web.handler(event("POST", "/leader/login", form={"email": "intruso@x.com"}), None)
+    assert not list(outbox.glob("*-leader.html"))
+    resp = web.handler(event("POST", "/leader/login", form={"email": "LIDER@tugrupo.org"}), None)
+    assert list(outbox.glob("*-leader.html"))
+
+    resp = web.handler(event("GET", "/leader/auth", query=f"t={tokens.make('leader', 'lider@tugrupo.org')}"), None)
+    cookie = resp["cookies"][0].split(";")[0]
+    page = web.handler(event("GET", "/leader", cookies=[cookie]), None)
+    assert page["statusCode"] == 200 and "Ana María Pérez" in page["body"] and "avatars.builderprofile" in page["body"]
+
+    # sin CSRF no cambia nada
+    web.handler(event("POST", "/leader/phrases", form={"phrases": "hackeado"}, cookies=[cookie]), None)
+    assert "hackeado" not in json.dumps(Store().settings())
+    csrf = tokens.csrf(cookie.split("=", 1)[1])
+    web.handler(event("POST", "/leader/phrases", form={"phrases": "Vamos con todo\n\nOtra", "csrf": csrf}, cookies=[cookie]), None)
+    assert Store().settings()["leader_phrases"] == ["Vamos con todo", "Otra"]
+
+    resp = web.handler(event("POST", "/leader/notify", form={"id": "primeros-7", "csrf": csrf}, cookies=[cookie]), None)
+    assert resp["headers"]["location"] == "/leader?sent=1"
+    resp = web.handler(event("POST", "/leader/notify", form={"id": "primeros-7", "csrf": csrf}, cookies=[cookie]), None)
+    assert resp["headers"]["location"] == "/leader?sent=0"  # una sola vez por persona
+
+    csv = web.handler(event("GET", "/leader/export.csv", cookies=[cookie]), None)
+    assert "ana@uni.edu.co" in csv["body"]
+
+
+def test_scheduler_sends_once_in_local_hour(aws, fake_api, outbox):
+    from mailbot import scheduler
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    # 08:05 en Bogotá = 13:05 UTC
+    at_8 = datetime(2026, 12, 21, 13, 5, tzinfo=timezone.utc)
+    summary = scheduler.run(at_8)
+    assert summary.get("sent") == 1
+    daily = list(outbox.glob("*-daily.html"))
+    html = daily[0].read_text(encoding="utf-8")
+    assert "Tu día cierra a las 19:00" in html
+    assert scheduler.run(at_8).get("sent") is None  # no repite el mismo día
+    assert scheduler.run(at_8 + timedelta(hours=1)).get("sent") is None  # ni a otra hora
+    eml = next(outbox.glob("*-daily.eml")).read_text(encoding="utf-8", errors="ignore")
+    assert "List-Unsubscribe-Post: List-Unsubscribe=One-Click" in eml
+
+
+def test_new_badge_shows_in_next_email(aws, fake_api, outbox):
+    from badgecore import builder_api as api
+    from mailbot import scheduler
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    from mailbot.sync import sync_badges
+    sync_badges(Store(), Store().get(st.sid))
+    fake_api["badges"].append(api.AwardedBadge("activity_badge.article.20read", "Avid Reader", "Getting Started", 1.8e12))
+    scheduler.run(datetime(2026, 12, 21, 13, 5, tzinfo=timezone.utc))
+    eml = next(outbox.glob("*-daily.eml")).read_bytes()
+    import email
+    msg = email.message_from_bytes(eml)
+    subject = str(email.header.make_header(email.header.decode_header(msg["Subject"])))
+    assert subject.startswith("Badge nueva: Avid Reader")
+
+
+def test_weekly_cadence_only_mondays(aws, fake_api, outbox):
+    from mailbot import scheduler
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox, cadence="weekly")
+    Store().activate(st.sid)
+    tuesday = datetime(2026, 12, 22, 13, 5, tzinfo=timezone.utc)
+    assert scheduler.run(tuesday).get("sent") is None
+    monday = datetime(2026, 12, 28, 13, 5, tzinfo=timezone.utc)
+    assert scheduler.run(monday).get("sent") == 1
+
+
+def test_auto_adjust_to_weekly_after_10_idle_days(aws, fake_api, outbox):
+    from mailbot import scheduler
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    Store().update(st.sid, last_checkin="2026-12-01")
+    monday = datetime(2026, 12, 28, 13, 5, tzinfo=timezone.utc)
+    assert scheduler.run(monday).get("sent") == 1
+    assert Store().get(st.sid).cadence == "weekly"
+    html = next(outbox.glob("*-daily.html")).read_text(encoding="utf-8")
+    assert "Llevabas 10 días sin marcar nada" in html
+    assert Store().get(st.sid).auto_weekly is False  # el aviso sale una sola vez

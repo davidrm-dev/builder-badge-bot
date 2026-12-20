@@ -1,0 +1,32 @@
+const $ = (id) => document.getElementById(id);
+const LABELS = { visit: 'Visita', read: 'Lectura', like: 'Like' };
+
+function cutoffText() {
+  const end = new Date(); end.setUTCHours(24, 0, 0, 0);
+  const t = end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `Tu día de racha cierra a las ${t} (AWS cuenta en UTC).`;
+}
+
+async function render() {
+  const { url, token, last } = await chrome.storage.local.get(['url', 'token', 'last']);
+  $('setup').hidden = !!(url && token);
+  $('status').hidden = !(url && token);
+  if (!(url && token)) return;
+  $('count').textContent = last?.count ?? '–';
+  $('cutoff').textContent = cutoffText();
+  const today = last?.today || {};
+  $('today').replaceChildren(...Object.keys(LABELS).filter((k) => k in today || !last).map((k) => {
+    const li = document.createElement('li');
+    li.append(LABELS[k], document.createTextNode(today[k] ? '✓' : '—'));
+    return li;
+  }));
+}
+
+$('save').addEventListener('click', async () => {
+  const url = $('url').value.trim();
+  if (!/^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws\/?$/.test(url)) { $('url').focus(); return; }
+  await chrome.storage.local.set({ url, token: $('token').value.trim() });
+  render();
+});
+$('reset').addEventListener('click', async () => { await chrome.storage.local.remove(['token', 'last']); render(); });
+render();

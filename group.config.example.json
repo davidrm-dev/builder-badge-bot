@@ -1,0 +1,26 @@
+{
+  "group_slug": "uptc",
+  "group_name": "AWS Student Builder Group UPTC",
+  "leader_name": "David",
+  "leader_emails": ["lider@tugrupo.org"],
+  "sender_email": "coach@tugrupo.org",
+  "sender_name": "Coach de badges · SBG UPTC",
+  "sender_identity": "tugrupo.org",
+  "region": "us-east-1",
+  "default_language": "es",
+  "default_timezone": "America/Bogota",
+  "default_hour": 8,
+  "default_cadence": "daily",
+  "max_students": 300,
+  "max_signups_per_day": 150,
+  "photo_default": true,
+  "leader_phrases": [
+    "Diez minutos hoy valen más que dos horas el domingo.",
+    "Nadie llega a 21 de golpe. Llega el que no suelta la racha.",
+    "Si hoy no te dio el tiempo para leer, al menos entra. La visita también cuenta."
+  ],
+  "incentives": [
+    {"id": "primeros-7", "title": "Primeros en llegar a 7", "min_badges": 7, "min_visit_streak": 0,
+     "reward": "Sticker del grupo y mención en la próxima reunión", "until": null}
+  ]
+}

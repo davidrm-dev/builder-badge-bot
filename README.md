@@ -1,118 +1,86 @@
-# Builder Badge Bot
+# Builder Badge Coach
 
-Bot de Telegram que acompaña a un builder a completar las **21 badges de AWS Builder Center**
-(las del reto que da $10 / $20 en créditos y el voucher de certificación).
+Un coach por correo para que los estudiantes de un **AWS Student Builder Group** lleguen a las 21
+badges de AWS Builder Center, que dan $10 y $20 en créditos y un voucher de $100 para AWS Certified
+Cloud Practitioner.
 
-Le mandas tu usuario de Builder Center, el bot lee tus badges desde la API pública, y todos los
-días a la hora que elijas te manda la misión del día: rutina diaria, foco en las badges que te
-faltan, estado de tus rachas y un mensaje motivador. Cuando detecta una badge nueva, te felicita.
+Cada estudiante recibe un correo a la hora que elige con lo que le toca hoy, cuánto le falta para el
+siguiente premio y **a qué hora suya se le cierra el día de racha**. Desde diciembre de 2026 AWS cuenta
+las rachas en UTC, y en Bogotá eso es a las 7 de la noche. El líder del grupo tiene un panel con la
+foto y el avance de cada uno, incentivos propios y sus frases en los correos.
 
-## Qué se puede detectar automáticamente y qué no
+Lo instala cada líder en su propia cuenta de AWS. Cuesta unos **$4-6 al mes con 1000 estudiantes**
+y menos de $1 con 100 ([desglose](docs/COSTOS.md)).
 
-| Dato | ¿Automático? | Cómo |
-| --- | --- | --- |
-| Badges ya ganadas | Sí | `GET https://api.builder.aws.com/rms/badges?bpId=...` (público, sin login) |
-| `builderProfileId` a partir del alias | Sí | `POST https://api.builder.aws.com/ums/getProfileByAlias` |
-| Progreso interno de una racha (día 4 de 7, etc.) | No | AWS no lo expone públicamente |
+## Instalar en tu grupo
 
-Por eso el progreso de rachas se lleva con los botones de "hecho" del mensaje diario: el bot
-guarda tus check-ins y calcula la racha, y la badge real se confirma contra la API cuando AWS la
-otorga.
-
-## Comandos
-
-- `/perfil davidrm` – conecta tu perfil (también acepta la URL completa)
-- `/badges` – tablero con las 21 badges (✅/⬜) y progreso hacia 7/14/21
-- `/hoy` – misión del día con botones de check-in
-- `/sync` – revisa badges nuevas
-- `/racha` – estado de rachas
-- `/hora 08:00`, `/zona America/Bogota` – ajustan el recordatorio diario
-- `/idioma` – cambia entre español e inglés (también `/language en`)
-- `/pausar`, `/activar`, `/borrar`
-
-Cada comando tiene su alias en inglés (`/today`, `/streak`, `/time`, `/timezone`, `/pause`…) y
-todos los textos viven en `bot/i18n.py`; agregar un idioma es añadir una clave a `STRINGS`.
-Los mensajes traen botones que abren directo la sección de Builder Center que toca (leer,
-escribir, wishlist, recompensas, tu perfil).
-
-## Correr local
+La forma fácil: abre esta carpeta con un agente (Claude Code, Kiro, Amazon Q Developer). El agente lee
+[`AGENTS.md`](AGENTS.md), te hace las preguntas necesarias sobre tu grupo, te muestra el costo y lo
+despliega. Si prefieres hacerlo a mano:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # pon tu TELEGRAM_BOT_TOKEN de @BotFather
-set -a && source .env && set +a
-python -m bot.main
+python scripts/bbb.py doctor     # ¿tengo todo? ¿SES está en sandbox?
+python scripts/bbb.py init       # preguntas sobre tu grupo → group.config.json
+python scripts/bbb.py costs -n 300
+python scripts/bbb.py deploy     # imprime la URL de inscripción y la de tu panel
+python scripts/bbb.py identity   # registros DNS para que tus correos no caigan en spam
+python scripts/bbb.py ses-request
 ```
 
-## Docker
+Necesitas: Python 3.12+, AWS CLI v2, SAM CLI, una cuenta de AWS y un dominio (o subdominio de tu
+universidad) para el remitente.
+
+## Qué hay adentro
+
+```
+           estudiante ── formulario ──▶ Lambda "web" (Function URL) ◀── panel del líder
+                                            │
+EventBridge Scheduler (cada hora) ─▶ Lambda "scheduler" ─▶ Amazon SES ─▶ correo diario
+                                            │
+                              DynamoDB (una tabla por grupo) ◀── API pública de Builder Center
+```
+
+| Pieza | Para qué |
+| --- | --- |
+| `src/badgecore/badges.json` | Las 21 badges vigentes (y las retiradas). Si AWS las cambia, se edita solo este archivo y se copia tal cual a `bot/badges.json` del [bot de Telegram](https://github.com/davidrm-dev/builder-badge-bot-telegram). |
+| `src/mailbot/` | Inscripción con doble confirmación, panel del estudiante, panel del líder, correos en es/en/pt. |
+| `template.yaml` | Un stack `builder-badge-bot-<grupo>` con 2 Lambdas, 1 tabla, 1 schedule y SES. |
+| `scripts/bbb.py` | El asistente de instalación. Solo usa la librería estándar. |
+| `extension/` | Extensión de Chrome **opcional** que marca la visita, la lectura y los likes. |
+| `telegram/` | Copia temporal del bot de Telegram original. Ahora vive en su propio repo: [davidrm-dev/builder-badge-bot-telegram](https://github.com/davidrm-dev/builder-badge-bot-telegram), un servicio central que nadie tiene que instalar. |
+
+## Para el estudiante
+
+- Se inscribe con su correo y su alias de Builder Center; confirma desde el correo.
+- Cada correo trae sus 21 casillas, su racha, la próxima badge que le conviene y una frase de su líder.
+- En su panel marca lo que hizo (o lo marca la extensión), cambia hora, frecuencia e idioma, pausa
+  o borra todo.
+- Decide si su líder ve sus rachas y su foto. Las badges ya son públicas en su perfil.
+
+## Para el líder
+
+- Ve a todo el grupo: foto, X/21, racha y estado (al día, en riesgo, sin actividad).
+- Filtra por mes de ingreso, busca y descarga CSV.
+- Crea incentivos ("primeros 10 en llegar a 7 → sticker") y felicita por correo a quien los cumple.
+- Escribe sus frases; cada correo lleva una al azar con su nombre.
+- Recibe un resumen los lunes.
+
+## Documentos
+
+- [Costos fijos y variables](docs/COSTOS.md)
+- [Qué datos se guardan](docs/PRIVACIDAD.md)
+- [Notas de instructor: riesgos y mejoras](docs/IDEAS.md)
+- [Política IAM mínima](docs/deploy-policy.json)
+
+## Desarrollo
 
 ```bash
-docker build -t builder-badge-bot .
-docker run -d --restart unless-stopped \
-  -e TELEGRAM_BOT_TOKEN=xxx -v $PWD/data:/app/data builder-badge-bot
-```
-
-La base de datos SQLite vive en `data/bot.sqlite3` (configurable con `BOT_DB_PATH`).
-
-## Desplegar en AWS (serverless, ~$0)
-
-El mismo código corre en Lambda: si existe la variable `BOT_TABLE`, el bot usa DynamoDB en vez
-de SQLite y los recordatorios los dispara EventBridge Scheduler en vez del job queue local.
-
-```
-Telegram ──webhook──▶ Lambda Function URL (bot.lambda_webhook)
-                          │
-EventBridge Scheduler ─▶ Lambda (bot.lambda_scheduler) ──▶ DynamoDB  ──▶ api.builder.aws.com
-                          (cada 15 min, filtra por hora local de cada usuario)
-```
-
-| Recurso | Para qué | Costo típico |
-| --- | --- | --- |
-| Lambda (x2, arm64) | webhook + recordatorios | free tier: 1M req y 400k GB-s/mes |
-| DynamoDB on-demand | usuarios, badges, check-ins (TTL 400 días) | free tier: 25 GB |
-| EventBridge Scheduler | ~2.900 invocaciones/mes | free tier: 14M invocaciones |
-| SSM Parameter Store | token de BotFather (SecureString) | Standard: gratis |
-
-Los precios dependen de región, fecha y uso; verifica en la calculadora de AWS.
-
-```bash
-# 1. token en SSM (no viaja en el template ni queda en git)
-aws ssm put-parameter --name /builder-badge-bot/telegram-token \
-  --type SecureString --value "$TELEGRAM_BOT_TOKEN" --overwrite
-
-# 2. secreto del webhook: Telegram lo manda en cada request y la Lambda lo valida
-WEBHOOK_SECRET=$(openssl rand -hex 32)
-
-# 3. desplegar
-sam build
-sam deploy --stack-name builder-badge-bot --resolve-s3 --capabilities CAPABILITY_IAM \
-  --parameter-overrides WebhookSecret=$WEBHOOK_SECRET
-
-# 4. registrar el webhook
-URL=$(aws cloudformation describe-stacks --stack-name builder-badge-bot \
-  --query "Stacks[0].Outputs[?OutputKey=='WebhookUrl'].OutputValue" --output text)
-curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -d "url=$URL" -d "secret_token=$WEBHOOK_SECRET" -d "drop_pending_updates=true"
-```
-
-Para borrar todo: `sam delete --stack-name builder-badge-bot`.
-
-Si despliegas con un usuario dedicado en vez de tu cuenta admin, en
-[`docs/deploy-policy.json`](docs/deploy-policy.json) está la política mínima: solo permite tocar
-recursos `builder-badge-bot*` y el bucket de artefactos de SAM.
-
-### Alternativa: Lightsail / EC2
-
-Si prefieres no portar nada, corre el `Dockerfile` tal cual en una instancia Lightsail
-(bundle solo IPv6, ~$3.50/mes) con `--restart unless-stopped` y un volumen para `data/`.
-
-## Tests
-
-```bash
-python -m pytest
+pip install boto3 "moto[dynamodb,ssm]" pytest tzdata
+python -m pytest tests            # edición email
+cd telegram && python -m pytest   # bot de Telegram
+python scripts/preview.py         # genera preview/ con las páginas y el correo de ejemplo
 ```
 
 ## Licencia
 
-MIT — ver [LICENSE](LICENSE).
+MIT. Ver [LICENSE](LICENSE). Proyecto comunitario; no es un producto de AWS ni está afiliado a Amazon.

@@ -1,112 +1,168 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Bot de Telegram que acompaña a completar las 21 badges de AWS Builder Center (serverless).
+Description: >
+  Builder Badge Coach (edición email) para un AWS Student Builder Group. Un stack por grupo:
+  builder-badge-bot-<slug>. Lambda + DynamoDB + EventBridge Scheduler + SES. Sin servidores que cuidar.
 
 Parameters:
-  TokenParameter:
+  GroupSlug:
     Type: String
-    Default: /builder-badge-bot/telegram-token
-    Description: Nombre del parámetro SecureString en SSM con el token de BotFather.
-  WebhookSecret:
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{1,24}$"
+    Description: Identificador corto del grupo (minúsculas, números y guiones). Va en todos los nombres.
+  SenderEmail:
     Type: String
-    NoEcho: true
-    Description: Secreto compartido con Telegram (header X-Telegram-Bot-Api-Secret-Token).
-  DefaultTimezone:
+    Description: Remitente verificado en SES (p. ej. coach@tugrupo.org).
+  SenderIdentity:
     Type: String
-    Default: America/Bogota
-  ScheduleWindowMinutes:
+    Default: ""
+    Description: Dominio (recomendado) o correo a verificar en SES. Vacío = ya está verificado, no crear.
+  LogRetentionDays:
     Type: Number
-    Default: 15
-    Description: Cada cuántos minutos corre el scheduler (debe coincidir con el cron).
+    Default: 30
+
+Conditions:
+  CreateIdentity: !Not [!Equals [!Ref SenderIdentity, ""]]
 
 Globals:
   Function:
     Runtime: python3.12
     Architectures: [arm64]
-    MemorySize: 512
-    Timeout: 30
+    MemorySize: 256
+    CodeUri: src/
     Environment:
       Variables:
-        BOT_TABLE: !Ref Table
-        BOT_DEFAULT_TZ: !Ref DefaultTimezone
-        TOKEN_PARAMETER: !Ref TokenParameter
+        TABLE_NAME: !Ref Table
+        SIGNING_KEY_PARAM: !Sub "/builder-badge-bot/${GroupSlug}/signing-key"
+        SENDER_EMAIL: !Ref SenderEmail
+        SES_CONFIG_SET: !Ref ConfigSet
+    Tags:
+      app: builder-badge-bot
+      group: !Ref GroupSlug
 
 Resources:
   Table:
     Type: AWS::DynamoDB::Table
     Properties:
+      TableName: !Sub "builder-badge-bot-${GroupSlug}"
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: pk
-          AttributeType: S
-        - AttributeName: sk
-          AttributeType: S
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
       KeySchema:
-        - AttributeName: pk
-          KeyType: HASH
-        - AttributeName: sk
-          KeyType: RANGE
-      TimeToLiveSpecification:
-        AttributeName: ttl
-        Enabled: true
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: false}
+      Tags:
+        - {Key: app, Value: builder-badge-bot}
 
-  WebhookFunction:
+  ConfigSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Sub "builder-badge-bot-${GroupSlug}"
+      SuppressionOptions:
+        SuppressedReasons: [BOUNCE, COMPLAINT]
+      ReputationOptions:
+        ReputationMetricsEnabled: true
+      SendingOptions:
+        SendingEnabled: true
+
+  SenderIdentityResource:
+    Type: AWS::SES::EmailIdentity
+    Condition: CreateIdentity
+    Properties:
+      EmailIdentity: !Ref SenderIdentity
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref ConfigSet
+
+  WebFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: .
-      Handler: bot.lambda_webhook.handler
-      Environment:
-        Variables:
-          WEBHOOK_SECRET: !Ref WebhookSecret
+      FunctionName: !Sub "builder-badge-bot-${GroupSlug}-web"
+      Handler: mailbot.web.handler
+      Timeout: 20
       FunctionUrlConfig:
         AuthType: NONE
+      LoggingConfig:
+        LogGroup: !Ref WebLogs
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref Table
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
         - Statement:
             - Effect: Allow
               Action: ssm:GetParameter
-              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TokenParameter}"
+              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/builder-badge-bot/${GroupSlug}/*"
             - Effect: Allow
               Action: kms:Decrypt
               Resource: "*"
-              Condition:
-                StringEquals:
-                  kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
+              Condition: {StringEquals: {"kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com"}}
+            - Effect: Allow
+              Action: [ses:SendEmail, ses:SendRawEmail]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+                - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/builder-badge-bot-${GroupSlug}"
+            - Effect: Allow
+              Action: ses:GetAccount
+              Resource: "*"
 
   SchedulerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: .
-      Handler: bot.lambda_scheduler.handler
-      Timeout: 120
+      FunctionName: !Sub "builder-badge-bot-${GroupSlug}-scheduler"
+      Handler: mailbot.scheduler.handler
+      Timeout: 900
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref SchedulerLogs
       Environment:
         Variables:
-          SCHEDULE_WINDOW_MINUTES: !Ref ScheduleWindowMinutes
+          PUBLIC_URL: !GetAtt WebFunctionUrl.FunctionUrl
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref Table
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
         - Statement:
             - Effect: Allow
               Action: ssm:GetParameter
-              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TokenParameter}"
+              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/builder-badge-bot/${GroupSlug}/*"
             - Effect: Allow
               Action: kms:Decrypt
               Resource: "*"
-              Condition:
-                StringEquals:
-                  kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"
+              Condition: {StringEquals: {"kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com"}}
+            - Effect: Allow
+              Action: [ses:SendEmail, ses:SendRawEmail]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+                - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/builder-badge-bot-${GroupSlug}"
+            - Effect: Allow
+              Action: [ses:GetAccount, ses:ListSuppressedDestinations]
+              Resource: "*"
       Events:
-        Tick:
+        Hourly:
           Type: ScheduleV2
           Properties:
-            Name: !Sub "${AWS::StackName}-tick"
-            ScheduleExpression: !Sub "rate(${ScheduleWindowMinutes} minutes)"
-            Description: Revisa quién tiene recordatorio pendiente en su hora local.
+            Name: !Sub "builder-badge-bot-${GroupSlug}-hourly"
+            ScheduleExpression: cron(5 * * * ? *)
+            Description: Revisa a quién le toca correo en su hora local.
+            RetryPolicy: {MaximumRetryAttempts: 0}
+
+  WebLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/builder-badge-bot-${GroupSlug}-web"
+      RetentionInDays: !Ref LogRetentionDays
+
+  SchedulerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/builder-badge-bot-${GroupSlug}-scheduler"
+      RetentionInDays: !Ref LogRetentionDays
 
 Outputs:
-  WebhookUrl:
-    Description: URL que hay que registrar en Telegram con setWebhook.
-    Value: !GetAtt WebhookFunctionUrl.FunctionUrl
+  SignupUrl:
+    Description: Comparte este enlace con tu grupo.
+    Value: !GetAtt WebFunctionUrl.FunctionUrl
+  LeaderUrl:
+    Description: Tu panel de líder.
+    Value: !Sub "${WebFunctionUrl.FunctionUrl}leader"
   TableName:
     Value: !Ref Table
+  ConfigurationSet:
+    Value: !Ref ConfigSet
