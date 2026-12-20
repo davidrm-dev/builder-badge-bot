@@ -2,104 +2,90 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "CloudFormationDelStack",
+      "Sid": "StacksDelBot",
       "Effect": "Allow",
       "Action": "cloudformation:*",
       "Resource": [
-        "arn:aws:cloudformation:*:*:stack/builder-badge-bot/*",
+        "arn:aws:cloudformation:*:*:stack/builder-badge-bot*/*",
         "arn:aws:cloudformation:*:*:stack/aws-sam-cli-managed-default/*",
         "arn:aws:cloudformation:*:aws:transform/Serverless-2016-10-31"
       ]
     },
     {
-      "Sid": "CloudFormationListar",
+      "Sid": "CloudFormationLectura",
       "Effect": "Allow",
-      "Action": [
-        "cloudformation:ListStacks",
-        "cloudformation:DescribeStacks",
-        "cloudformation:ValidateTemplate",
-        "cloudformation:GetTemplateSummary"
-      ],
+      "Action": ["cloudformation:ListStacks", "cloudformation:DescribeStacks", "cloudformation:ValidateTemplate", "cloudformation:GetTemplateSummary"],
       "Resource": "*"
     },
     {
       "Sid": "BucketDeArtefactosDeSam",
       "Effect": "Allow",
       "Action": "s3:*",
-      "Resource": [
-        "arn:aws:s3:::aws-sam-cli-managed-default*",
-        "arn:aws:s3:::aws-sam-cli-managed-default*/*"
-      ]
+      "Resource": ["arn:aws:s3:::aws-sam-cli-managed-default*", "arn:aws:s3:::aws-sam-cli-managed-default*/*"]
     },
     {
-      "Sid": "LambdaDelBot",
+      "Sid": "LambdasDelBot",
       "Effect": "Allow",
       "Action": "lambda:*",
       "Resource": "arn:aws:lambda:*:*:function:builder-badge-bot-*"
     },
     {
-      "Sid": "TablaDynamoDelBot",
+      "Sid": "TablasDelBot",
       "Effect": "Allow",
       "Action": "dynamodb:*",
-      "Resource": "arn:aws:dynamodb:*:*:table/builder-badge-bot-*"
+      "Resource": ["arn:aws:dynamodb:*:*:table/builder-badge-bot-*", "arn:aws:dynamodb:*:*:table/builder-badge-bot-*/*"]
     },
     {
-      "Sid": "ScheduleDeRecordatorios",
+      "Sid": "ScheduleHorario",
       "Effect": "Allow",
       "Action": "scheduler:*",
-      "Resource": [
-        "arn:aws:scheduler:*:*:schedule/default/builder-badge-bot*",
-        "arn:aws:scheduler:*:*:schedule-group/default"
-      ]
+      "Resource": ["arn:aws:scheduler:*:*:schedule/default/builder-badge-bot*", "arn:aws:scheduler:*:*:schedule-group/default"]
     },
     {
-      "Sid": "RolesDeEjecucionDelStack",
+      "Sid": "RolesDelStack",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole",
-        "iam:DeleteRole",
-        "iam:GetRole",
-        "iam:PassRole",
-        "iam:TagRole",
-        "iam:UntagRole",
-        "iam:AttachRolePolicy",
-        "iam:DetachRolePolicy",
-        "iam:PutRolePolicy",
-        "iam:DeleteRolePolicy",
-        "iam:GetRolePolicy",
-        "iam:ListRolePolicies",
-        "iam:ListAttachedRolePolicies",
-        "iam:UpdateAssumeRolePolicy"
+        "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:PassRole", "iam:TagRole", "iam:UntagRole",
+        "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy",
+        "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:UpdateAssumeRolePolicy"
       ],
       "Resource": "arn:aws:iam::*:role/builder-badge-bot-*"
     },
     {
-      "Sid": "TokenEnParameterStore",
+      "Sid": "ParametrosDelBot",
       "Effect": "Allow",
-      "Action": [
-        "ssm:PutParameter",
-        "ssm:GetParameter",
-        "ssm:GetParameters",
-        "ssm:DeleteParameter",
-        "ssm:DescribeParameters",
-        "ssm:AddTagsToResource"
-      ],
+      "Action": ["ssm:PutParameter", "ssm:GetParameter", "ssm:GetParameters", "ssm:DeleteParameter", "ssm:AddTagsToResource"],
       "Resource": "arn:aws:ssm:*:*:parameter/builder-badge-bot/*"
     },
     {
-      "Sid": "CifradoDelParametro",
+      "Sid": "CifradoViaSSM",
       "Effect": "Allow",
       "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
       "Resource": "*",
-      "Condition": {
-        "StringLike": { "kms:ViaService": "ssm.*.amazonaws.com" }
-      }
+      "Condition": {"StringLike": {"kms:ViaService": "ssm.*.amazonaws.com"}}
     },
     {
       "Sid": "LogsDelBot",
       "Effect": "Allow",
       "Action": "logs:*",
-      "Resource": "arn:aws:logs:*:*:log-group:/aws/lambda/builder-badge-bot-*"
+      "Resource": ["arn:aws:logs:*:*:log-group:/aws/lambda/builder-badge-bot-*", "arn:aws:logs:*:*:log-group:/aws/lambda/builder-badge-bot-*:*"]
+    },
+    {
+      "Sid": "SESDelGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "ses:CreateEmailIdentity", "ses:DeleteEmailIdentity", "ses:GetEmailIdentity", "ses:PutEmailIdentityConfigurationSetAttributes",
+        "ses:CreateConfigurationSet", "ses:DeleteConfigurationSet", "ses:GetConfigurationSet",
+        "ses:PutConfigurationSetSuppressionOptions", "ses:PutConfigurationSetReputationOptions", "ses:PutConfigurationSetSendingOptions",
+        "ses:TagResource", "ses:UntagResource", "ses:ListTagsForResource", "ses:SendEmail", "ses:SendRawEmail"
+      ],
+      "Resource": ["arn:aws:ses:*:*:identity/*", "arn:aws:ses:*:*:configuration-set/builder-badge-bot-*"]
+    },
+    {
+      "Sid": "SESCuenta",
+      "Effect": "Allow",
+      "Action": ["ses:GetAccount", "ses:ListEmailIdentities", "ses:ListSuppressedDestinations", "ses:PutAccountDetails"],
+      "Resource": "*"
     },
     {
       "Sid": "SoloLectura",

@@ -1,0 +1,4 @@
+# boto3 ya viene en el runtime de Lambda. tzdata garantiza las zonas horarias en cualquier imagen.
+tzdata==2025.2
+# segno: códigos QR en Python puro (sin dependencias), para el enlace de invitación.
+segno==1.6.6

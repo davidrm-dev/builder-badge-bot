@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Builder Badge Coach</title>
+<style>
+body{margin:0;width:320px;font:14px/1.5 system-ui,sans-serif;color:#111114;background:#fff}
+.stripe{display:grid;grid-template-columns:repeat(7,1fr);height:8px}
+.stripe i:nth-child(1){background:#2f5bff}.stripe i:nth-child(2){background:#ff5c9d}.stripe i:nth-child(3){background:#ffcf3a}
+.stripe i:nth-child(4){background:#b9a6ff}.stripe i:nth-child(5){background:#ff6b3d}.stripe i:nth-child(6){background:#3fd0a8}.stripe i:nth-child(7){background:#e9d6b6}
+main{padding:14px 16px}
+h1{font-size:18px;margin:0 0 4px}
+.muted{color:#5d5d68}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #d9d9e0;border-radius:6px;font:14px system-ui}
+button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#111114;color:#fff;font:600 14px system-ui;cursor:pointer}
+ul{list-style:none;padding:0;margin:10px 0}
+li{padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between}
+.big{font:800 40px/1 system-ui}
+</style></head>
+<body><div class="stripe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<main>
+  <section id="status" hidden>
+    <div class="big" id="count">–</div><div class="muted" id="of">de 21 badges</div>
+    <ul id="today"></ul>
+    <p class="muted" id="cutoff"></p>
+    <button id="reset" style="background:#fff;color:#111114;border:1px solid #d9d9e0">Cambiar código</button>
+  </section>
+  <section id="setup" hidden>
+    <h1>Conecta la extensión</h1>
+    <p class="muted">Abre tu página «Mi avance» del coach (el enlace de tu último correo) y toca «Conectar la extensión». Si no funciona, copia de ahí la dirección y el código y pégalos aquí.</p>
+    <label for="url">Dirección del coach de tu grupo</label><input id="url" placeholder="https://….lambda-url.….on.aws">
+    <label for="token">Código</label><input id="token">
+    <button id="save">Guardar</button>
+    <p class="muted">Solo envía “visita”, “like” o “lectura” del día. Nada de lo que lees ni de otras personas.</p>
+  </section>
+</main>
+<script src="popup.js"></script></body></html>
