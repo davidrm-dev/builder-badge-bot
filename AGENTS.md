@@ -52,7 +52,7 @@ puedas explicarlo si la persona duda. Al final arma un JSON y córrelo con
 | --- | --- | --- | --- |
 | 1 | ¿Cómo se llama tu grupo y de qué universidad es? | `group_name` | Aparece en cada correo. |
 | 2 | ¿Un identificador corto? (ej. `uptc`, `unal-bog`) | `group_slug` | Va en todos los nombres de AWS: `builder-badge-bot-<slug>`. Minúsculas y guiones. |
-| 3 | ¿Cómo quieres que los estudiantes vean tu nombre? | `leader_name` | Firma las frases y las felicitaciones. |
+| 3 | ¿Cómo quieres que los estudiantes vean tu nombre? ¿Cuál es tu alias de Builder Center? | `leader_name`, `leader_alias` | El nombre firma las frases. El alias enlaza tu perfil en la página de inscripción, para que el grupo sepa quién es su líder. |
 | 4 | ¿Qué correos pueden entrar al panel de líder? | `leader_emails` | Co-líderes incluidos. Entran con enlace mágico, sin contraseña. |
 | 5 | ¿Tienes un dominio propio o puede tu universidad darte un subdominio? | `sender_email`, `sender_identity` | Sin dominio no hay buena entregabilidad. Si no tiene: un dominio cuesta ~$10-15/año; o pedir a TI algo como `sbg.universidad.edu.co`. Verificar el **dominio** (DKIM) es mejor que verificar un solo correo. |
 | 6 | ¿Dónde están tus estudiantes? | `region` | Elige una región con SES cercana: `us-east-1` (por defecto, la más barata y con todo), `sa-east-1` para Brasil, `eu-west-1` para Europa, `ap-south-1` para India. El costo casi no cambia. |
@@ -61,7 +61,8 @@ puedas explicarlo si la persona duda. Al final arma un JSON y córrelo con
 | 9 | ¿Correo diario, lunes a viernes o semanal por defecto? | `default_cadence` | Diario sostiene mejor las rachas; semanal cansa menos y cuesta un tercio. |
 | 10 | Escribe 3 a 5 frases tuyas, como le hablarías a tu grupo. | `leader_phrases` | Van al azar en cada correo, firmadas. Que suenen a la persona, no a póster motivacional. Si le cuesta, pregúntale qué le dice al grupo en las reuniones. |
 | 11 | ¿Qué puedes dar como incentivo real? | `incentives` | Ej.: "Primeros 10 en llegar a 7 → sticker y mención". Reglas: `min_badges`, `min_visit_streak`, `until`. Se pueden editar después en el panel. |
-| 12 | ¿Mostramos la foto de Builder Center de cada estudiante en tu panel por defecto? | `photo_default` | La foto ya es pública en su perfil; igual cada estudiante puede desmarcarlo. |
+| 12 | ¿Mostramos la foto de Builder Center de cada estudiante en tu panel por defecto? | `photo_default` | Solo aplica si el estudiante deja ver su avance; sin eso la foto queda apagada. Cada uno puede cambiarlo. |
+| 13 | ¿Quién puede inscribirse? | `join_mode` | `approval` (recomendado): solo con tu enlace de invitación y tú aceptas a cada uno en el panel. `invite`: basta el enlace. `open`: cualquiera con la dirección. |
 
 Después muestra el costo con **sus** números:
 
@@ -92,22 +93,24 @@ python scripts/bbb.py deploy
 ```
 
 Crea la llave de firma en SSM, copia la config al paquete, corre `sam build` y `sam deploy` con el stack
-`builder-badge-bot-<slug>`. Al final imprime dos URLs: la de **inscripción** (para el grupo) y la del
-**panel** (`/leader`).
+`builder-badge-bot-<slug>`. Al final imprime dos URLs: el **enlace de invitación** (para el grupo, con su
+código `?i=`) y el **panel** (`/leader`). Sin el código, la página de inscripción dice que es solo por
+invitación. El enlace también está en el panel, con un botón para copiarlo y otro para cambiarlo si se
+filtra. `python scripts/bbb.py invite` lo vuelve a mostrar; `invite --new` lo cambia.
 
 ## Paso 4 · Probar con la persona
 
-1. Que se inscriba ella misma en la URL de inscripción (en sandbox, su correo debe estar verificado en SES).
-2. Que confirme desde el correo y vea su panel personal.
-3. Que entre a `/leader` con su correo de líder.
+1. Que se inscriba ella misma con el enlace de invitación (en sandbox, su correo debe estar verificado en SES).
+2. Que confirme desde el correo. Con `join_mode: approval` queda esperando: que entre a `/leader` con su
+   correo de líder, se acepte en "Solicitudes" y abra su panel personal desde el correo de bienvenida.
 4. Para forzar el correo diario sin esperar: cambia su hora en "Preferencias" a la hora actual y espera
    al minuto 5 de la siguiente hora, o invoca la Lambda `builder-badge-bot-<slug>-scheduler`.
 
 ## Paso 5 · Anunciarlo
 
 Ofrece redactar el mensaje para el grupo (WhatsApp, Discord, correo). Debe decir: qué es, que es
-gratis, que pueden darse de baja en un clic, que el líder ve nombre y badges, y las rachas solo si
-ellos lo permiten. Incluye la URL de inscripción.
+gratis, que pueden darse de baja en un clic, que el líder ve nombre y badges, y las rachas y la foto solo
+si ellos lo permiten. Incluye el **enlace de invitación** (no la URL pelada, que sin código no deja entrar).
 
 ## Mantenimiento
 

@@ -2,6 +2,7 @@
   "group_slug": "uptc",
   "group_name": "AWS Student Builder Group UPTC",
   "leader_name": "David",
+  "leader_alias": "",
   "leader_emails": ["lider@tugrupo.org"],
   "sender_email": "coach@tugrupo.org",
   "sender_name": "Coach de badges · SBG UPTC",
@@ -14,6 +15,7 @@
   "max_students": 300,
   "max_signups_per_day": 150,
   "photo_default": true,
+  "join_mode": "approval",
   "leader_phrases": [
     "Diez minutos hoy valen más que dos horas el domingo.",
     "Nadie llega a 21 de golpe. Llega el que no suelta la racha.",

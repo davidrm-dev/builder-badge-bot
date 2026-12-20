@@ -15,6 +15,7 @@ from .store import Student
 from .sync import cached_streak
 
 ACTIVE_STATES = ("active", "paused")
+NOT_IN_GROUP = ("pending", "awaiting")  # sin confirmar o esperando que el líder los acepte
 
 
 def row_state(st: Student, today: date) -> tuple[str, int]:
@@ -50,10 +51,12 @@ def _avatar(st: Student, i: int) -> str:
 
 
 def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf: str, cohort: str | None,
-              query: str, notice: str | None, awards: dict[str, set[str]]) -> str:
+              query: str, notice: str | None, awards: dict[str, set[str]], invite_url: str = "",
+              join_mode: str = "approval") -> str:
     lang = norm(lang)
     today = sk.utc_today()
-    everyone = [s for s in students if s.status != "pending"]
+    everyone = [s for s in students if s.status not in NOT_IN_GROUP]
+    waiting = sorted((s for s in students if s.status == "awaiting"), key=lambda s: s.created_at)
     cohorts = sorted({s.cohort for s in everyone if s.cohort}, reverse=True)
     shown = [s for s in everyone if (not cohort or s.cohort == cohort)]
     if query:
@@ -89,13 +92,43 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   <span class="pill {state}">{r.esc(status_label.get(state, state))}</span></div>
 </article>""")
 
+    hidden = f'<input type="hidden" name="csrf" value="{r.esc(csrf)}">'
     if not everyone:
-        grid = (f'<div class="notice"><p style="margin:0 0 8px">{r.esc(t(lang, "l_empty"))}</p>'
-                f'<input readonly value="{r.esc(base)}/" onclick="this.select()"></div>')
+        grid = f'<div class="notice"><p style="margin:0">{r.esc(t(lang, "l_empty"))}</p></div>'
     else:
         grid = f'<div class="grid">{"".join(cards)}</div>'
 
-    hidden = f'<input type="hidden" name="csrf" value="{r.esc(csrf)}">'
+    renew = "" if join_mode == "open" else (
+        f'<form method="post" action="/leader/invite/new" onsubmit="return confirm({r.esc(repr(t(lang, "l_invite_new_q")))})">'
+        f'{hidden}<button class="ghost">{r.esc(t(lang, "l_invite_new"))}</button></form>')
+    invite_card = f"""<div class="card" id="invite" style="margin-top:28px">
+  <h3 style="margin:0 0 6px">{r.esc(t(lang, "l_invite"))}</h3>
+  <p class="small muted" style="margin:0 0 10px">{r.esc(t(lang, "l_invite_" + join_mode))}</p>
+  <div class="row" style="align-items:center"><input id="invite_url" readonly value="{r.esc(invite_url)}" onclick="this.select()" style="flex:3 1 280px;margin:0">
+  <button type="button" id="copy_invite" data-done="{r.esc(t(lang, "l_copied"))}">{r.esc(t(lang, "l_copy"))}</button>{renew}</div>
+</div>
+<script>(function(){{var b=document.getElementById("copy_invite"),i=document.getElementById("invite_url");
+b.addEventListener("click",function(){{i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).catch(function(){{document.execCommand("copy")}});b.textContent=b.dataset.done}})}})();</script>"""
+
+    requests_block = ""
+    if waiting:
+        req_cards = []
+        for j, st in enumerate(waiting):
+            req_cards.append(f"""<article class="card">
+  <div class="person">{_avatar(st, j)}<div><div class="name">{r.esc(st.name or st.alias)}</div>
+  <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a>
+  <div class="small muted">{r.esc(st.email)} · {st.badge_count or 0}/21</div></div></div>
+  <div class="row" style="margin-top:12px">
+  <form method="post" action="/leader/approve">{hidden}<input type="hidden" name="sid" value="{r.esc(st.sid)}"><button>{r.esc(t(lang, "l_approve"))}</button></form>
+  <form method="post" action="/leader/reject">{hidden}<input type="hidden" name="sid" value="{r.esc(st.sid)}"><button class="ghost">{r.esc(t(lang, "l_reject"))}</button></form></div>
+</article>""")
+        approve_all = (f'<form method="post" action="/leader/approve">{hidden}<input type="hidden" name="all" value="1">'
+                       f'<button>{r.esc(t(lang, "l_approve_all", n=len(waiting)))}</button></form>') if len(waiting) > 1 else ""
+        requests_block = f"""<section class="band" id="requests" style="background:var(--card)"><div class="wrap">
+  <div class="spread"><h2 style="margin:0">{r.esc(t(lang, "l_requests", n=len(waiting)))}</h2>{approve_all}</div>
+  <p class="muted">{r.esc(t(lang, "l_requests_help"))}</p>
+  <div class="grid">{"".join(req_cards)}</div>
+</div></section>"""
     inc_blocks = []
     for inc in cfg.get("incentives") or []:
         ok = [s for s in everyone if qualifies(s, inc, today)]
@@ -135,7 +168,9 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   <h3 style="margin-top:28px">{r.esc(t(lang, "l_distribution"))}</h3>
   <div class="dist">{dist or '<div style="width:100%;background:var(--empty)"></div>'}</div>
   <p class="small muted" style="margin:0">{r.esc(legend)}</p>
+  {invite_card}
 </div></header>
+{requests_block}
 <section class="band"><div class="wrap">
   <form class="row" method="get" action="/leader" style="margin-bottom:18px;align-items:end">
     <div style="flex:1 1 160px"><label for="cohort">{r.esc(t(lang, "l_cohort"))}</label><select id="cohort" name="cohort" onchange="this.form.submit()">{cohort_opts}</select></div>
@@ -175,7 +210,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     <button style="margin-top:10px">{r.esc(t(lang, "save"))}</button>
   </form>
 </div></section>
-<footer class="band"><div class="wrap">{r.esc(cfg["group_name"])} · <a href="{r.esc(base)}/">{r.esc(base)}/</a></div></footer>"""
+<footer class="band"><div class="wrap">{r.esc(cfg["group_name"])} · <a href="{r.esc(invite_url or base + "/")}">{r.esc(t(lang, "l_invite"))}</a></div></footer>"""
     return r.page(lang=lang, title=t(lang, "l_title"), body=body)
 
 
@@ -196,7 +231,7 @@ def export_csv(students: list[Student]) -> str:
     w.writerow(["name", "alias", "email", "badges", "visit_streak", "status", "cohort", "joined", "share_progress"])
     today = sk.utc_today()
     for s in students:
-        if s.status == "pending":
+        if s.status in NOT_IN_GROUP:
             continue
         streak = cached_streak(s, "visit", today)[0] if s.share_progress else ""
         w.writerow([s.name, s.alias, s.email, s.badge_count, streak, s.status, s.cohort, s.created_at[:10], s.share_progress])

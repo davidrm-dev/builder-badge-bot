@@ -4,7 +4,7 @@
     S#<sid>      | BADGE#<badge_id>        badge otorgada por AWS
     S#<sid>      | CHK#<YYYY-MM-DD>#<task> check-in en día UTC (con TTL)
     EMAIL#<hash> | SID                     unicidad del correo (el hash evita guardar el correo dos veces)
-    GROUP        | SETTINGS                frases e incentivos editados desde el panel
+    GROUP        | SETTINGS                frases, incentivos y código de invitación editados desde el panel
     GROUP        | AWARD#<inc>#<sid>       felicitación de incentivo ya enviada
     GROUP        | QUOTA#<YYYY-MM-DD>      contador de registros del día (freno anti-abuso)
 """
@@ -55,7 +55,7 @@ class Student:
     last_call: bool = False
     share_progress: bool = False
     share_photo: bool = True
-    status: str = "pending"  # pending | active | paused | unsubscribed | bounced
+    status: str = "pending"  # pending | awaiting (espera al líder) | active | paused | unsubscribed | bounced
     cohort: str = ""
     created_at: str = ""
     last_sent: str | None = None
@@ -150,7 +150,8 @@ class Store:
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
     def count_active(self) -> int:
-        return sum(1 for s in self.students() if s.status in ("active", "paused"))
+        """Puestos ocupados del cupo: los que esperan al líder también apartan el suyo."""
+        return sum(1 for s in self.students() if s.status in ("active", "paused", "awaiting"))
 
     def delete(self, sid: str) -> None:
         st = self.get(sid)
@@ -220,6 +221,15 @@ class Store:
         current.update(values)
         current.update({"pk": "GROUP", "sk": "SETTINGS"})
         self.table.put_item(Item=current)
+
+    def invite_code(self, renew: bool = False) -> str:
+        """Código del enlace de invitación. Se crea la primera vez; renew=True invalida el anterior."""
+        expr = "SET invite_code = :c" if renew else "SET invite_code = if_not_exists(invite_code, :c)"
+        item = self.table.update_item(
+            Key={"pk": "GROUP", "sk": "SETTINGS"}, UpdateExpression=expr,
+            ExpressionAttributeValues={":c": secrets.token_urlsafe(9)}, ReturnValues="ALL_NEW",
+        )["Attributes"]
+        return item["invite_code"]
 
     def award_sent(self, incentive_id: str, sid: str) -> bool:
         """Marca la felicitación como enviada. False si ya se había enviado antes."""

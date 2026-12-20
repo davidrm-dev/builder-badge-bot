@@ -190,3 +190,26 @@ def digest(lang: str, cfg: dict, base: str, *, active: int, new: int, risk: int,
                           footer=r.esc(cfg["group_name"]))
     text = subject + "\n" + t(lang, "digest_risk", n=risk) + "\n" + "\n".join(f"{n}: {c}/21" for n, c in top) + f"\n\n{base}/leader"
     return subject, html, text
+
+
+def approved(st: Student, cfg: dict, base: str) -> tuple[str, str, str]:
+    """El líder aceptó la solicitud: bienvenida con el enlace al panel personal."""
+    lang = norm(st.lang)
+    links = student_links(base, st)
+    subject = t(lang, "subj_approved", leader=cfg["leader_name"], group=cfg["group_name"])
+    line = t(lang, "approved_body", count=st.badge_count, hour=f"{st.hour:02d}:00")
+    body = (r.p(r.esc(t(lang, "hello", first=first_name(st)))) + r.p(r.esc(line))
+            + f'<div style="margin:14px 0">{r.email_tiles(min(st.badge_count, cat.GOAL))}</div>'
+            + r.email_button(links["me"], t(lang, "approved_cta")))
+    fh, ft = _footer(lang, cfg, links)
+    html = r.email_layout(lang=lang, title=subject, preheader=line, group=cfg["group_name"], body=body, footer=fh)
+    return subject, html, f"{line}\n\n{links['me']}\n\n{ft}"
+
+
+def requests_notice(lang: str, cfg: dict, base: str, n: int) -> tuple[str, str, str]:
+    """Aviso al líder: hay estudiantes esperando que los acepte."""
+    subject = t(lang, "subj_requests", n=n, group=cfg["group_name"])
+    body = r.p(r.esc(t(lang, "requests_body"))) + r.email_button(f"{base}/leader#requests", t(lang, "requests_cta"))
+    html = r.email_layout(lang=lang, title=subject, preheader=subject, group=cfg["group_name"], body=body,
+                          footer=r.esc(cfg["group_name"]))
+    return subject, html, f"{t(lang, 'requests_body')}\n\n{base}/leader#requests"

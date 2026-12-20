@@ -142,6 +142,7 @@ input,select,textarea{width:100%;font:16px Inter,system-ui,sans-serif;padding:11
 textarea{min-height:120px}
 input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--accent)}
 .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:12px 0}
+.check.sub{margin:-4px 0 12px 30px}.check:has(input:disabled){opacity:.45}
 button,.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:8px;border:0;
 background:var(--ink);color:var(--bg);font:600 16px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none}
 button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}

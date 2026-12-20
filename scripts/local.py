@@ -3,6 +3,10 @@
     pip install boto3 "moto[dynamodb]" tzdata
     python scripts/local.py            # http://localhost:8787
     python scripts/local.py --real-api # consulta perfiles reales en la API pública de Builder Center
+    python scripts/local.py --demo     # un grupo inventado con gente en todos los estados
+
+Todo lo útil para probar está en http://localhost:8787/_dev: entrar como líder o como cualquier
+estudiante, el enlace de invitación, los correos y el scheduler.
 
 DynamoDB va simulado con moto, y los correos no salen: se guardan en .local-outbox/ y los ves en
 http://localhost:8787/_dev/outbox. Para disparar el scheduler a una hora UTC concreta:
@@ -42,6 +46,46 @@ def fake_builder_api() -> None:
     api.get_awarded_badges = lambda bp: list(badges)
 
 
+STATUS = {"active": "activo", "paused": "en pausa", "awaiting": "espera al líder", "bounced": "correo rebotado",
+          "unsubscribed": "se dio de baja", "pending": "sin confirmar"}
+
+
+def dev_index(base: str) -> str:
+    """Atajos de prueba. Solo existe en este servidor local: la Lambda no tiene rutas /_dev."""
+    from mailbot import config, tokens
+    from mailbot.store import Store
+
+    store = Store()
+    leader = f"{base}/leader/auth?t={tokens.make('leader', config.base()['leader_emails'][0].lower())}"
+    mode = config.base().get("join_mode", "approval")
+    invite = f"{base}/" if mode == "open" else f"{base}/?i={store.invite_code()}"
+    rows = "".join(
+        f'<tr><td><a href="{base}/me?t={tokens.make("me", s.sid)}">{html.escape(s.name)}</a></td>'
+        f'<td>{STATUS.get(s.status, s.status)}</td><td>{s.badge_count}/21</td>'
+        f'<td>{"comparte avance" if s.share_progress else "privado"}</td></tr>'
+        for s in sorted(store.students(include_pending=True), key=lambda s: (s.status != "active", s.name)))
+    now = datetime.now(UTC)
+    runs = [("ahora", now), ("8:05 a. m. en Bogotá (correo diario)", now.replace(hour=13, minute=5)),
+            ("4:05 p. m. en Bogotá (último llamado)", now.replace(hour=21, minute=5))]
+    run_links = " · ".join(f'<a href="/_dev/run?utc={w:%Y-%m-%dT%H:%M}">{label}</a>' for label, w in runs)
+    return f"""<!DOCTYPE html><meta charset=utf-8><title>Coach local · pruebas</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 20px}}
+td{{padding:4px 14px 4px 0}}code{{background:#f2f2f5;padding:2px 6px;border-radius:4px}}</style>
+<h1>Coach local · pruebas</h1>
+<p>Nada de esto sale a internet. Los datos viven en memoria y se borran al cerrar el servidor.</p>
+<h2>Como líder</h2>
+<p><a href="{leader}">Entrar al panel del líder</a> (sin esperar el correo)</p>
+<h2>Como estudiante nuevo</h2>
+<p>Modo de inscripción: <code>{mode}</code>.
+<a href="{invite}">Inscribirme con el enlace de invitación</a> · <a href="{base}/">la página sin invitación</a></p>
+<p>El correo de confirmación llega a <a href="/_dev/outbox">la bandeja de prueba</a>.</p>
+<h2>Como un estudiante que ya está</h2>
+<table>{rows or "<tr><td>Todavía no hay nadie. Arranca con --demo para tener un grupo de ejemplo.</td></tr>"}</table>
+<h2>Correos programados</h2>
+<p>Correr el scheduler como si fueran las… {run_links}</p>
+<p><a href="/_dev/outbox">Ver los correos enviados</a></p>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     outbox: Path
 
@@ -49,6 +93,9 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write(f"{self.command} {self.path} → {args[1] if len(args) > 1 else ''}\n")
 
     def _dev(self, path: str, query: dict) -> bool:
+        if path in ("/_dev", "/_dev/"):
+            self._send(200, dev_index(f"http://{self.headers.get('host', 'localhost')}"))
+            return True
         if path == "/_dev/outbox":
             files = sorted(self.outbox.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
             items = "".join(f'<li><a href="/_dev/mail/{urllib.parse.quote(f.name)}">{html.escape(f.stem)}</a></li>'
@@ -106,6 +153,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--config", default=str(ROOT / "group.config.example.json"))
     ap.add_argument("--real-api", action="store_true", help="usar la API pública real de Builder Center")
+    ap.add_argument("--demo", action="store_true", help="cargar un grupo de ejemplo (usa perfiles inventados)")
     args = ap.parse_args()
 
     outbox = ROOT / ".local-outbox"
@@ -128,10 +176,16 @@ def main() -> None:
             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"},
                                   {"AttributeName": "sk", "AttributeType": "S"}],
             KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}])
-        if not args.real_api:
+        if args.demo:
+            sys.path.insert(0, str(ROOT / "scripts"))
+            import demo
+
+            demo.install_fake_api()  # los del demo no existen en Builder Center: siempre perfiles inventados
+            demo.seed()
+        elif not args.real_api:
             fake_builder_api()
         Handler.outbox = outbox
-        print(f"Coach local en {base}  ·  correos en {base}/_dev/outbox  ·  Ctrl+C para salir")
+        print(f"Coach local en {base}  ·  atajos de prueba en {base}/_dev  ·  Ctrl+C para salir")
         print("Los datos viven en memoria: se borran al cerrar.")
         try:
             HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

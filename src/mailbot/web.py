@@ -100,8 +100,21 @@ def cfg() -> dict:
 
 
 # --------------------------------------------------------------------------- inscripción
+def _invite_ok(c: dict, code: str) -> bool:
+    if c.get("join_mode", "approval") == "open":
+        return True
+    return bool(code) and secrets.compare_digest(code, store().invite_code())
+
+
+def _invite_only(lang: str, c: dict) -> dict:
+    return html(pages.message(lang, c, t(lang, "invite_only"), t(lang, "invite_only_body", leader=c["leader_name"])), 403)
+
+
 def join_page(req: Req) -> dict:
-    return html(pages.join(req.lang, cfg()))
+    c = cfg()
+    if not _invite_ok(c, req.param("i")):
+        return _invite_only(req.lang, c)
+    return html(pages.join(req.lang, c, invite=req.param("i")))
 
 
 def join_post(req: Req) -> dict:
@@ -110,17 +123,20 @@ def join_post(req: Req) -> dict:
     values = {k: req.param(k) for k in ("email", "alias", "hour", "tz", "cadence", "lang")}
     for flag in ("last_call", "share_progress", "share_photo"):
         values[flag] = req.param(flag) == "1"
+    values["share_photo"] = values["share_photo"] and values["share_progress"]  # la foto va con el avance
+    if not _invite_ok(c, req.param("i")):
+        return _invite_only(lang, c)
     if req.param("website"):  # honeypot: un humano no ve este campo
         return html(pages.message(lang, c, t(lang, "join_sent"), t(lang, "join_sent_body", email=values["email"])))
     email = values["email"]
     if not EMAIL_RE.match(email):
-        return html(pages.join(lang, c, error=t(lang, "err_email"), values=values), 400)
+        return html(pages.join(lang, c, error=t(lang, "err_email"), values=values, invite=req.param("i")), 400)
     try:
         prof = api.get_profile(values["alias"])
     except api.ProfileNotFound:
-        return html(pages.join(lang, c, error=t(lang, "err_alias"), values=values), 400)
+        return html(pages.join(lang, c, error=t(lang, "err_alias"), values=values, invite=req.param("i")), 400)
     except api.BuilderApiError:
-        return html(pages.join(lang, c, error=t(lang, "err_api"), values=values), 503)
+        return html(pages.join(lang, c, error=t(lang, "err_api"), values=values, invite=req.param("i")), 503)
     s = store()
     existing_sid = s.sid_for_email(email)
     if not existing_sid:
@@ -146,6 +162,17 @@ def confirm(req: Req) -> dict:
     c = cfg()
     if not data or not (st := store().get(data["s"])):
         return html(pages.message(req.lang, c, t(req.lang, "bad_link"), ""), 400)
+    lang = norm(st.lang)
+    if st.status == "pending" and c.get("join_mode", "approval") == "approval":
+        store().update(st.sid, status="awaiting", ttl=None)
+        st.status = "awaiting"
+        try:
+            sync_badges(store(), st)  # así el líder ve sus badges al decidir
+        except api.BuilderApiError:
+            pass
+        _notify_leaders(c, req.base)
+    if st.status == "awaiting":
+        return html(pages.message(lang, c, t(lang, "awaiting"), t(lang, "awaiting_body", leader=c["leader_name"])))
     if st.status in ("pending", "unsubscribed"):  # volver a inscribirse y confirmar es un nuevo sí
         store().activate(st.sid)
         st.status = "active"
@@ -154,6 +181,21 @@ def confirm(req: Req) -> dict:
         except api.BuilderApiError:
             pass
     return redirect(f"/me?t={tokens.make('me', st.sid)}&welcome=1")
+
+
+REQUEST_NOTICE_EVERY = 6 * 3600  # como mucho un aviso al líder cada 6 horas
+
+
+def _notify_leaders(c: dict, base: str) -> None:
+    s = store()
+    if time.time() - int(s.settings().get("last_request_notice") or 0) < REQUEST_NOTICE_EVERY:
+        return
+    waiting = sum(1 for st in s.students() if st.status == "awaiting")
+    lang = norm(c["default_language"])
+    subject, body, text = emails.requests_notice(lang, c, base, waiting)
+    for email in sorted(_leader_emails()):
+        mailer.send(email, subject, body, text, kind="leader")
+    s.save_settings(last_request_notice=int(time.time()))
 
 
 # --------------------------------------------------------------------------- panel del estudiante
@@ -170,6 +212,8 @@ def me_page(req: Req, notice: str | None = None) -> dict:
     if not st or st.status == "pending":
         return html(pages.message(req.lang, c, t(req.lang, "bad_link"), ""), 400)
     lang = norm(st.lang)
+    if st.status == "awaiting":
+        return html(pages.message(lang, c, t(lang, "awaiting"), t(lang, "awaiting_body", leader=c["leader_name"])))
     if req.query.get("welcome"):
         notice = t(lang, "welcome", first=(st.name or st.alias).split(" ")[0]) + " " + \
             t(lang, "welcome_body", count=st.badge_count, hour=f"{st.hour:02d}:00")
@@ -211,7 +255,7 @@ def me_prefs(req: Req) -> dict:
         lang=norm(req.param("lang") or st.lang),
         last_call=req.param("last_call") == "1",
         share_progress=req.param("share_progress") == "1",
-        share_photo=req.param("share_photo") == "1",
+        share_photo=req.param("share_photo") == "1" and req.param("share_progress") == "1",
     )
     flag = "saved=1" if not tz or sk.valid_tz(tz) else f"saved=1&bad_tz={urllib.parse.quote(tz[:60])}"
     return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&{flag}")
@@ -315,11 +359,15 @@ def leader_page(req: Req, notice: str | None = None) -> dict:
         return html(leader.login(lang, c, notice))
     students = store().students()
     awards = {inc["id"]: store().awards(inc["id"]) for inc in c.get("incentives") or []}
-    msg = notice or ({"saved": t(lang, "me_saved")}.get(req.query.get("n", "")) or
-                     (t(lang, "l_inc_sent", n=req.query["sent"]) if req.query.get("sent") else None))
+    notices = {"saved": t(lang, "me_saved"), "rejected": t(lang, "l_rejected"), "invite": t(lang, "l_invite_done")}
+    msg = notice or notices.get(req.query.get("n", "")) or \
+        (t(lang, "l_inc_sent", n=req.query["sent"]) if req.query.get("sent") else None) or \
+        (t(lang, "l_approved", n=req.query["ok"]) if req.query.get("ok") else None)
+    mode = c.get("join_mode", "approval")
+    invite = f"{req.base}/" if mode == "open" else f"{req.base}/?i={store().invite_code()}"
     return html(leader.dashboard(students, c, lang=lang, base=req.base, csrf=tokens.csrf(req.cookies[SESSION]),
                                  cohort=req.query.get("cohort") or None, query=req.query.get("q", ""),
-                                 notice=msg, awards=awards))
+                                 notice=msg, awards=awards, invite_url=invite, join_mode=mode))
 
 
 def leader_login(req: Req) -> dict:
@@ -405,6 +453,39 @@ def leader_notify(req: Req) -> dict:
     return redirect(f"/leader?sent={sent}")
 
 
+def leader_approve(req: Req) -> dict:
+    if not _leader(req) or not _csrf_ok(req):
+        return redirect("/leader")
+    c = cfg()
+    wanted = None if req.param("all") == "1" else {req.param("sid")}
+    done = 0
+    for st in store().students():
+        if st.status != "awaiting" or (wanted is not None and st.sid not in wanted):
+            continue
+        store().activate(st.sid)
+        st.status = "active"
+        subject, body, text = emails.approved(st, c, req.base)
+        mailer.send(st.email, subject, body, text, unsub_url=emails.student_links(req.base, st)["unsub"], kind="approved")
+        done += 1
+    return redirect(f"/leader?ok={done}#requests")
+
+
+def leader_reject(req: Req) -> dict:
+    if not _leader(req) or not _csrf_ok(req):
+        return redirect("/leader")
+    st = store().get(req.param("sid"))
+    if st and st.status == "awaiting":  # se borra todo: si vuelve a pedir, es una solicitud nueva
+        store().delete(st.sid)
+    return redirect("/leader?n=rejected#requests")
+
+
+def leader_invite_new(req: Req) -> dict:
+    if not _leader(req) or not _csrf_ok(req):
+        return redirect("/leader")
+    store().invite_code(renew=True)
+    return redirect("/leader?n=invite#invite")
+
+
 # --------------------------------------------------------------------------- router
 ROUTES = {
     ("GET", "/"): join_page, ("POST", "/join"): join_post, ("GET", "/c"): confirm,
@@ -416,6 +497,8 @@ ROUTES = {
     ("GET", "/leader/logout"): leader_logout, ("GET", "/leader/export.csv"): leader_export,
     ("POST", "/leader/phrases"): leader_phrases, ("POST", "/leader/incentive"): leader_incentive,
     ("POST", "/leader/incentive/delete"): leader_incentive_delete, ("POST", "/leader/notify"): leader_notify,
+    ("POST", "/leader/approve"): leader_approve, ("POST", "/leader/reject"): leader_reject,
+    ("POST", "/leader/invite/new"): leader_invite_new,
 }
 
 

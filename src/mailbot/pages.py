@@ -20,9 +20,25 @@ COMMON_TZ = [
 ]
 
 
+# La foto solo aparece en el panel del líder si el estudiante también deja ver su avance:
+# sin la primera casilla, la segunda queda apagada (y el servidor la guarda apagada igual).
+PHOTO_JS = """<script>(function(){var p=document.getElementById('share_progress'),f=document.getElementById('share_photo');
+if(!p||!f)return;var want=f.dataset.default==='1';f.addEventListener('change',function(){want=f.checked});
+function sync(){f.disabled=!p.checked;f.checked=p.checked&&want}p.addEventListener('change',sync);sync()})();</script>"""
+
+
+def _photo_box(lang: str, checked: bool) -> str:
+    return (f'<label class="check sub"><input type="checkbox" id="share_photo" name="share_photo" value="1"'
+            f' data-default="{1 if checked else 0}"{" checked" if checked else ""}> {r.esc(t(lang, "f_photo"))}</label>')
+
+
 def _shell(lang: str, title: str, inner: str, cfg: dict, head: str = "") -> str:
+    leader = r.esc(t(lang, "led_by", leader=cfg["leader_name"]))
+    if cfg.get("leader_alias"):  # para que el grupo pueda comprobar quién es su líder
+        alias = r.esc(cfg["leader_alias"].lstrip("@"))
+        leader = f'<a href="https://builder.aws.com/community/@{alias}" target="_blank" rel="noopener">{leader}</a>'
     top = (f'<div class="band" style="padding-block:18px"><div class="wrap top"><span>{r.esc(cfg["group_name"])}</span>'
-           f'<span class="small">{r.esc(cfg["leader_name"])}</span></div></div>')
+           f'<span class="small">{leader}</span></div></div>')
     return r.page(lang=lang, title=title, body=top + inner, head=head)
 
 
@@ -31,7 +47,7 @@ def message(lang: str, cfg: dict, title: str, body: str, extra: str = "") -> str
     return _shell(lang, title, inner, cfg)
 
 
-def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None = None) -> str:
+def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None = None, invite: str = "") -> str:
     v = values or {}
     lang = norm(lang)
     hours = "".join(
@@ -44,7 +60,7 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
     cads = "".join(f'<option value="{c}"{" selected" if c == cad_default else ""}>{r.esc(t(lang, "c_" + c))}</option>'
                    for c in ("daily", "weekdays", "weekly"))
     tzs = "".join(f'<option value="{z}"></option>' for z in COMMON_TZ)
-    photo_checked = " checked" if v.get("share_photo", cfg.get("photo_default", True)) else ""
+    want_photo = bool(v.get("share_photo", cfg.get("photo_default", True)))
     err = f'<p class="err" role="alert">{r.esc(error)}</p>' if error else ""
     inner = f"""
 <main class="band"><div class="wrap" style="display:grid;gap:clamp(24px,5vw,64px);grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start">
@@ -56,6 +72,7 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
 </section>
 <form method="post" action="/join" class="card" novalidate>
   {err}
+  <input type="hidden" name="i" value="{r.esc(invite)}">
   <label for="email">{r.esc(t(lang, "f_email"))}</label>
   <input id="email" name="email" type="email" autocomplete="email" required value="{r.esc(v.get("email", ""))}">
   <label for="alias">{r.esc(t(lang, "f_alias"))}</label>
@@ -72,13 +89,13 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
   </div>
   <label class="check"><input type="checkbox" id="last_call" name="last_call" value="1"{" checked" if v.get("last_call") else ""}> {r.esc(t(lang, "f_last"))}</label>
   <label class="check"><input type="checkbox" id="share_progress" name="share_progress" value="1"{" checked" if v.get("share_progress") else ""}> {r.esc(t(lang, "f_progress"))}</label>
-  <label class="check"><input type="checkbox" id="share_photo" name="share_photo" value="1"{photo_checked}> {r.esc(t(lang, "f_photo"))}</label>
+  {_photo_box(lang, want_photo)}
   <div style="position:absolute;left:-9999px" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
   <p class="small muted">{r.esc(t(lang, "privacy", leader=cfg["leader_name"]))}</p>
   <button type="submit" style="width:100%">{r.esc(t(lang, "join_btn"))}</button>
 </form>
 </div></main>
-<script>{{const z=document.getElementById('tz');try{{const d=Intl.DateTimeFormat().resolvedOptions().timeZone;if(d&&!{str(bool(v.get("tz"))).lower()})z.value=d}}catch(e){{}}}}</script>"""
+<script>{{const z=document.getElementById('tz');try{{const d=Intl.DateTimeFormat().resolvedOptions().timeZone;if(d&&!{str(bool(v.get("tz"))).lower()})z.value=d}}catch(e){{}}}}</script>{PHOTO_JS}"""
     return _shell(lang, t(lang, "join_title"), inner, cfg)
 
 
@@ -153,7 +170,7 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <div style="flex:1 1 140px"><label for="lang">{r.esc(t(lang, "f_lang"))}</label><select id="lang" name="lang">{langs}</select></div></div>
     <label class="check"><input type="checkbox" id="last_call" name="last_call" value="1"{chk(st.last_call)}> {r.esc(t(lang, "f_last"))}</label>
     <label class="check"><input type="checkbox" id="share_progress" name="share_progress" value="1"{chk(st.share_progress)}> {r.esc(t(lang, "f_progress"))}</label>
-    <label class="check"><input type="checkbox" id="share_photo" name="share_photo" value="1"{chk(st.share_photo)}> {r.esc(t(lang, "f_photo"))}</label>
+    {_photo_box(lang, st.share_photo or (not st.share_progress and cfg.get("photo_default", True)))}
     <button>{r.esc(t(lang, "save"))}</button>
   </form>
   <div>
@@ -170,7 +187,7 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <p class="small muted" style="margin-top:24px">{r.esc(t(lang, "me_autocount"))}</p>
   </div>
 </div></section>
-</main>"""
+</main>{PHOTO_JS}"""
     return _shell(lang, t(lang, "me_title"), inner, cfg)
 
 

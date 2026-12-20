@@ -23,6 +23,10 @@ DEFAULTS = {
     "incentives": [],
     "community_links": [],
     "photo_default": True,
+    # Quién puede inscribirse: "approval" = con el enlace de invitación y el líder acepta a cada uno;
+    # "invite" = basta el enlace de invitación; "open" = cualquiera con la dirección.
+    "join_mode": "approval",
+    "leader_alias": "",  # alias de Builder Center del líder, para que el grupo sepa quién es
 }
 
 

@@ -84,6 +84,8 @@ def validate(cfg: dict) -> list[str]:
                  "caerán en spam o serán rechazados. Usa un dominio propio o el de tu universidad.")
     if cfg.get("default_language") not in ("es", "en", "pt"):
         p.append("default_language: es, en o pt")
+    if cfg.get("join_mode", "approval") not in ("approval", "invite", "open"):
+        p.append("join_mode: approval (invitación + tú aceptas), invite (basta la invitación) u open")
     return p
 
 
@@ -173,6 +175,7 @@ def cmd_init(args) -> None:
         slug = re.sub(r"[^a-z0-9-]+", "-", ask("Identificador corto (va en los nombres de AWS)", base["group_slug"]).lower()).strip("-")
         base["group_slug"] = slug[:25]
         base["leader_name"] = ask("Tu nombre como lo verán los estudiantes", base["leader_name"])
+        base["leader_alias"] = ask("Tu alias de Builder Center (para que el grupo sepa quién eres)", base.get("leader_alias", "")).lstrip("@").lower()
         base["leader_emails"] = [e.strip() for e in ask("Correo(s) de líder, separados por coma", ",".join(base["leader_emails"])).split(",") if e.strip()]
         base["sender_email"] = ask("Remitente (de un dominio que controles)", base["sender_email"])
         base["sender_identity"] = ask("¿Qué verifico en SES? dominio (recomendado) o el correo", base["sender_email"].split("@")[-1])
@@ -180,6 +183,9 @@ def cmd_init(args) -> None:
         base["default_language"] = ask("Idioma por defecto (es/en/pt)", base["default_language"])
         base["default_timezone"] = ask("Zona horaria por defecto", base["default_timezone"])
         base["max_students"] = int(ask("Cupo máximo de estudiantes", str(base["max_students"])))
+        print("¿Quién puede inscribirse? approval = con tu enlace de invitación y tú aceptas a cada uno;")
+        print("  invite = basta tener el enlace; open = cualquiera con la dirección.")
+        base["join_mode"] = ask("Modo de inscripción", base.get("join_mode", "approval"))
         phrases = ask("Una frase tuya para los correos (Enter para dejar las de ejemplo)", "")
         if phrases:
             base["leader_phrases"] = [phrases]
@@ -262,9 +268,33 @@ def cmd_deploy(args) -> None:
     out = aws_json("cloudformation", "describe-stacks", "--stack-name", stack_name(cfg), region=region)
     outputs = {o["OutputKey"]: o["OutputValue"] for o in out["Stacks"][0].get("Outputs", [])}
     print("\n✓ Desplegado")
-    print(f"  Inscripción (compártelo): {outputs.get('SignupUrl')}")
-    print(f"  Tu panel:                 {outputs.get('LeaderUrl')}")
+    print(f"  Enlace para tu grupo: {invite_url(cfg, outputs.get('SignupUrl', ''))}")
+    print(f"  Tu panel:             {outputs.get('LeaderUrl')}")
+    if cfg.get("join_mode", "approval") == "approval":
+        print("  Quien se inscriba con el enlace te queda esperando en el panel hasta que lo aceptes.")
     print("  Siguiente: python scripts/bbb.py identity   (registros DNS del remitente)")
+
+
+def invite_url(cfg: dict, signup_url: str, renew: bool = False) -> str:
+    """Crea (o renueva) el código de invitación en la tabla y devuelve el enlace para el grupo."""
+    base = signup_url.rstrip("/")
+    if cfg.get("join_mode", "approval") == "open":
+        return base + "/"
+    expr = "SET invite_code = :c" if renew else "SET invite_code = if_not_exists(invite_code, :c)"
+    item = aws_json("dynamodb", "update-item", "--table-name", stack_name(cfg),
+                    "--key", json.dumps({"pk": {"S": "GROUP"}, "sk": {"S": "SETTINGS"}}),
+                    "--update-expression", expr,
+                    "--expression-attribute-values", json.dumps({":c": {"S": secrets.token_urlsafe(9)}}),
+                    "--return-values", "ALL_NEW", region=cfg["region"])
+    return f"{base}/?i={item['Attributes']['invite_code']['S']}"
+
+
+def cmd_invite(args) -> None:
+    cfg = load_config()
+    out = aws_json("cloudformation", "describe-stacks", "--stack-name", stack_name(cfg), region=cfg["region"])
+    outputs = {o["OutputKey"]: o["OutputValue"] for o in out["Stacks"][0].get("Outputs", [])}
+    url = invite_url(cfg, outputs.get("SignupUrl", ""), renew=args.new)
+    print(("✓ Enlace nuevo (el anterior ya no sirve): " if args.new else "Enlace para tu grupo: ") + url)
 
 
 def cmd_identity(args) -> None:
@@ -332,12 +362,14 @@ def main() -> None:
     dp = sub.add_parser("deploy")
     dp.add_argument("--yes", action="store_true", help="no pedir confirmación del changeset")
     dp.add_argument("--identity-exists", action="store_true", help="el remitente ya está verificado")
+    inv = sub.add_parser("invite", help="muestra el enlace de invitación; --new lo cambia")
+    inv.add_argument("--new", action="store_true")
     sub.add_parser("identity")
     sub.add_parser("ses-request")
     ds = sub.add_parser("destroy")
     ds.add_argument("--yes", action="store_true")
     args = p.parse_args()
-    {"doctor": cmd_doctor, "init": cmd_init, "costs": cmd_costs, "deploy": cmd_deploy, "identity": cmd_identity,
+    {"doctor": cmd_doctor, "init": cmd_init, "costs": cmd_costs, "deploy": cmd_deploy, "identity": cmd_identity, "invite": cmd_invite,
      "ses-request": cmd_ses_request, "destroy": cmd_destroy}[args.cmd](args)
 
 

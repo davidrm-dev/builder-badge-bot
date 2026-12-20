@@ -1,5 +1,7 @@
+import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import boto3
@@ -9,10 +11,15 @@ from moto import mock_aws
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+# Las pruebas de siempre usan inscripción abierta; las de invitación y aprobación cambian join_mode.
+_CFG = Path(tempfile.gettempdir()) / "bbb-test-group.config.json"
+_CFG.write_text(json.dumps({**json.loads((ROOT / "group.config.example.json").read_text(encoding="utf-8")),
+                            "join_mode": "open"}, ensure_ascii=False), encoding="utf-8")
+
 os.environ.update({
     "AWS_DEFAULT_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": "testing", "AWS_SECRET_ACCESS_KEY": "testing",
     "SIGNING_KEY": "test-signing-key", "TABLE_NAME": "builder-badge-bot-test",
-    "GROUP_CONFIG": str(ROOT / "group.config.example.json"), "PUBLIC_URL": "https://coach.example",
+    "GROUP_CONFIG": str(_CFG), "PUBLIC_URL": "https://coach.example",
     "SENDER_EMAIL": "coach@tugrupo.org",
 })
 
