@@ -8,6 +8,7 @@ con espera exponencial para no castigarla.
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -49,7 +50,13 @@ def clean_alias(raw: str) -> str:
     alias = (raw or "").strip()
     if alias.startswith("http"):
         alias = alias.rstrip("/").split("/")[-1].split("?")[0]
-    return alias.lstrip("@").strip()
+    return alias.lstrip("@").strip().lower()
+
+
+# La API solo acepta alias de minúsculas y números; cualquier otra cosa responde 400.
+ALIAS_RE = re.compile(r"[a-z0-9]{1,64}")
+PAGE_SIZE = 50
+MAX_PAGES = 10
 
 
 def _call(method: str, path: str, *, body: dict | None = None, params: dict | None = None,
@@ -85,10 +92,10 @@ def _call(method: str, path: str, *, body: dict | None = None, params: dict | No
 
 def get_profile(raw_alias: str) -> Profile:
     alias = clean_alias(raw_alias)
-    if not alias or len(alias) > 64:
+    if not ALIAS_RE.fullmatch(alias):
         raise ProfileNotFound(alias)
     status, data = _call("POST", "/ums/getProfileByAlias", body={"alias": alias})
-    if status == 404:
+    if status in (400, 404):
         raise ProfileNotFound(alias)
     if status >= 400:
         raise BuilderApiError(f"HTTP {status}")
@@ -108,18 +115,24 @@ def get_profile(raw_alias: str) -> Profile:
 
 
 def get_awarded_badges(builder_profile_id: str) -> list[AwardedBadge]:
-    status, data = _call("GET", "/rms/badges", params={"bpId": builder_profile_id, "locale": "en", "size": 100})
-    if status >= 400:
-        raise BuilderApiError(f"HTTP {status}")
-    out = []
-    for item in data.get("awardedBadgeList") or []:
-        base = item.get("baseBadge") or {}
-        out.append(
-            AwardedBadge(
-                badge_id=base.get("badgeId", ""),
-                display_name=base.get("displayName", ""),
-                category=base.get("category", ""),
-                awarded_epoch=item.get("awardedDate"),
+    # La API pagina de a máximo 50 (con más responde 400) y devuelve nextToken, que se manda como `next`.
+    out: list[AwardedBadge] = []
+    params: dict = {"bpId": builder_profile_id, "locale": "en", "size": PAGE_SIZE}
+    for _ in range(MAX_PAGES):
+        status, data = _call("GET", "/rms/badges", params=params)
+        if status >= 400:
+            raise BuilderApiError(f"HTTP {status}")
+        for item in data.get("awardedBadgeList") or []:
+            base = item.get("baseBadge") or {}
+            out.append(
+                AwardedBadge(
+                    badge_id=base.get("badgeId", ""),
+                    display_name=base.get("displayName", ""),
+                    category=base.get("category", ""),
+                    awarded_epoch=item.get("awardedDate"),
+                )
             )
-        )
+        if not data.get("nextToken"):
+            break
+        params = {**params, "next": data["nextToken"]}
     return out

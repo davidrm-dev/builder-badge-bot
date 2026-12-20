@@ -79,7 +79,7 @@
              "en": "Vote on a wish every week (Monday to Sunday UTC) for 4 weeks.",
              "pt": "Vote em um wish toda semana (segunda a domingo UTC) por 4 semanas."}},
     {"key": "article_4w", "name": "4-Week Article Publishing Streak", "phase": 3, "category": "streak", "metric": "article_week", "target": 4,
-     "api_ids": ["activity_badge.article.streak.4week"], "link": "write",
+     "api_ids": ["activity_badge.content.creation.streak.week", "activity_badge.article.streak.4week"], "link": "write",
      "how": {"es": "Publica un artículo por semana UTC, 4 semanas seguidas. Corto y práctico vale.",
              "en": "Publish one article per UTC week for 4 weeks. Short and practical is fine.",
              "pt": "Publique um artigo por semana UTC, 4 semanas seguidas. Curto e prático vale."}},
@@ -135,7 +135,7 @@
     {"key": "comment_90", "name": "90-Day Comment Streak", "retired": true, "api_ids": ["activity_badge.comment.streak.90day"]},
     {"key": "conversation_starter", "name": "Conversation Starter", "retired": true, "api_ids": ["activity_badge.conversation.starter", "activity_badge.comment.reply.10"]},
     {"key": "meaningful_contributor", "name": "Meaningful Contributor", "retired": true, "api_ids": ["activity_badge.comment.like.10x5"]},
-    {"key": "valued_creator", "name": "Valued Creator", "retired": true, "api_ids": ["activity_badge.article.like.10x5"]}
+    {"key": "valued_creator", "name": "Valued Creator", "retired": true, "api_ids": ["activity_badge.valued.creator", "activity_badge.article.like.10x5"]}
   ],
   "routine": {
     "daily": [

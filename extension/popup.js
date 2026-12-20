@@ -24,7 +24,10 @@ async function render() {
 
 $('save').addEventListener('click', async () => {
   const url = $('url').value.trim();
-  if (!/^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws\/?$/.test(url)) { $('url').focus(); return; }
+  // La URL de tu coach en AWS, o el coach local de scripts/local.py para probar.
+  const ok = /^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws\/?$/.test(url)
+    || /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}\/?$/.test(url);
+  if (!ok) { $('url').focus(); return; }
   await chrome.storage.local.set({ url, token: $('token').value.trim() });
   render();
 });

@@ -302,3 +302,42 @@ def test_no_page_nests_forms(aws, fake_api, outbox):
     }
     for name, markup in pages.items():
         assert not _nested_forms(markup), (name, _nested_forms(markup))
+
+
+def test_alias_validation_before_calling_api(monkeypatch):
+    """La API real responde 400 a alias con guiones o mayúsculas; eso es 'no existe', no una caída."""
+    from badgecore import builder_api as api
+
+    assert api.clean_alias("https://builder.aws.com/community/@DavidRM/") == "davidrm"
+    assert api.clean_alias("  @Ana123 ") == "ana123"
+    calls = []
+    monkeypatch.setattr(api, "_call", lambda *a, **k: calls.append(a) or (400, {}))
+    for bad in ("david-rm", "ana.ruiz", "", "x" * 65):
+        with pytest.raises(api.ProfileNotFound):
+            api.get_profile(bad)
+    assert calls == []  # ni siquiera llamamos a AWS
+    with pytest.raises(api.ProfileNotFound):  # y si AWS dice 400, tampoco es una caída
+        api.get_profile("valido123")
+
+
+def test_badges_paginate_with_next_token(monkeypatch):
+    """La API real limita size a 50 y pagina con nextToken → parámetro `next`."""
+    from badgecore import builder_api as api
+
+    def badge(i):
+        return {"baseBadge": {"badgeId": f"b{i}", "displayName": f"B{i}", "category": "x"}, "awardedDate": 1.0}
+
+    seen = []
+
+    def fake_call(method, path, *, params=None, **_):
+        seen.append(dict(params))
+        if params["size"] > 50:
+            return 400, {"message": "pageSize must be <= 50"}
+        if "next" not in params:
+            return 200, {"awardedBadgeList": [badge(i) for i in range(50)], "nextToken": "t1"}
+        return 200, {"awardedBadgeList": [badge(50), badge(51)]}
+
+    monkeypatch.setattr(api, "_call", fake_call)
+    got = api.get_awarded_badges("bp-1")
+    assert [b.badge_id for b in got][-2:] == ["b50", "b51"] and len(got) == 52
+    assert seen[1]["next"] == "t1" and all(p["size"] <= 50 for p in seen)
