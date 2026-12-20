@@ -776,6 +776,131 @@ S["pt"].update({
     "digest_waiting": "{n} pedidos esperam que você os aceite.",
 })
 
+for _lang, _texts in {
+    "es": {
+        "verify_edit": "Ir a mi perfil para editarlo",
+        "ext_title": "Extensión de Chrome (opcional)",
+        "ext_what": "Marca sola tu visita, tus likes y tus lecturas en Builder Center, así no tienes que hacerlo tú. Solo nos dice qué tarea hiciste hoy; nada de lo que lees.",
+        "ext_how": "Ver cómo instalarla",
+        "ext_note": "Todavía no está en la Chrome Web Store, por eso se instala a mano. Son cinco pasos y se hace una sola vez.",
+        "ext_s1": "Descarga la extensión y descomprime el archivo. Te queda una carpeta llamada builder-badge-coach.",
+        "ext_dl": "Descargar la extensión",
+        "ext_s2": "En Chrome, copia esta dirección en la barra y ábrela:",
+        "ext_copy": "Copiar",
+        "ext_copied": "Copiado",
+        "ext_s3": "Activa «Modo de desarrollador», el interruptor de arriba a la derecha.",
+        "ext_s4": "Toca «Cargar descomprimida» y elige la carpeta builder-badge-coach.",
+        "ext_s5": "Vuelve a esta página, recárgala y toca «Conectar la extensión».",
+        "ext_connect": "Conectar la extensión",
+        "ext_connected": "Conectada. Desde ahora marca tu visita sola cuando entras a Builder Center.",
+        "ext_missing": "No veo la extensión en este navegador. Termina los pasos de arriba y recarga esta página.",
+        "ext_manual": "¿No funciona el botón? Conéctala a mano",
+        "ext_manual_hint": "Abre la extensión (el ícono de rompecabezas de Chrome) y pega estos dos datos. Si compartes el código por error, genera otro.",
+        "ext_url": "Dirección del coach",
+        "ext_code": "Código"
+    },
+    "en": {
+        "verify_edit": "Go to my profile to edit it",
+        "ext_title": "Chrome extension (optional)",
+        "ext_what": "Logs your visit, likes and reads on Builder Center for you, so you don't have to. It only tells us which task you did today, nothing you read.",
+        "ext_how": "See how to install it",
+        "ext_note": "It isn't on the Chrome Web Store yet, so you install it by hand. Five steps, and you only do it once.",
+        "ext_s1": "Download the extension and unzip it. You'll get a folder called builder-badge-coach.",
+        "ext_dl": "Download the extension",
+        "ext_s2": "In Chrome, paste this address in the bar and open it:",
+        "ext_copy": "Copy",
+        "ext_copied": "Copied",
+        "ext_s3": "Turn on “Developer mode”, the switch at the top right.",
+        "ext_s4": "Click “Load unpacked” and choose the builder-badge-coach folder.",
+        "ext_s5": "Come back to this page, reload it and click “Connect the extension”.",
+        "ext_connect": "Connect the extension",
+        "ext_connected": "Connected. From now on it logs your visit when you open Builder Center.",
+        "ext_missing": "I can't see the extension in this browser. Finish the steps above and reload this page.",
+        "ext_manual": "Button not working? Connect it by hand",
+        "ext_manual_hint": "Open the extension (Chrome's puzzle-piece icon) and paste these two values. If you share the code by mistake, make a new one.",
+        "ext_url": "Coach address",
+        "ext_code": "Code"
+    },
+    "pt": {
+        "verify_edit": "Ir ao meu perfil para editar",
+        "ext_title": "Extensão do Chrome (opcional)",
+        "ext_what": "Marca sozinha sua visita, curtidas e leituras no Builder Center, para você não ter que fazer isso. Só nos diz qual tarefa você fez hoje, nada do que você lê.",
+        "ext_how": "Ver como instalar",
+        "ext_note": "Ainda não está na Chrome Web Store, por isso se instala à mão. São cinco passos e você faz uma vez só.",
+        "ext_s1": "Baixe a extensão e descompacte o arquivo. Fica uma pasta chamada builder-badge-coach.",
+        "ext_dl": "Baixar a extensão",
+        "ext_s2": "No Chrome, cole este endereço na barra e abra:",
+        "ext_copy": "Copiar",
+        "ext_copied": "Copiado",
+        "ext_s3": "Ative o “Modo do desenvolvedor”, a chave no canto superior direito.",
+        "ext_s4": "Clique em “Carregar sem compactação” e escolha a pasta builder-badge-coach.",
+        "ext_s5": "Volte a esta página, recarregue e toque em “Conectar a extensão”.",
+        "ext_connect": "Conectar a extensão",
+        "ext_connected": "Conectada. A partir de agora ela marca sua visita quando você entra no Builder Center.",
+        "ext_missing": "Não vejo a extensão neste navegador. Termine os passos acima e recarregue esta página.",
+        "ext_manual": "O botão não funciona? Conecte à mão",
+        "ext_manual_hint": "Abra a extensão (o ícone de quebra-cabeça do Chrome) e cole estes dois dados. Se compartilhar o código por engano, gere outro.",
+        "ext_url": "Endereço do coach",
+        "ext_code": "Código"
+    }
+}.items():
+    S[_lang].update(_texts)
+
+for _lang, _texts in {
+    "es": {
+        "go_cta": "Entrar a Builder Center y marcar mi visita",
+        "go_title": "Marcando tu visita…",
+        "go_body": "Te llevamos a Builder Center en un segundo.",
+        "go_done": "Listo, marcamos tu visita de hoy.",
+        "go_btn": "Marcar mi visita y entrar",
+        "go_open": "Ir a Builder Center",
+        "ext_mobile": "La extensión es para Chrome en computador. Desde el celular marca tu visita con el botón del correo o con «Marcar» en esta página.",
+        "story_btn": "Compartir mi avance",
+        "story_hint": "Una imagen vertical lista para tu historia de Instagram.",
+        "story_saved": "Imagen descargada. Súbela a tu historia.",
+        "story_title": "Mi avance en AWS Builder Center",
+        "story_badges": "badges de 21",
+        "story_streak": "{n} días seguidos entrando a Builder Center",
+        "story_footer": "Coach de badges · {group}",
+        "l_leader": "Líder"
+    },
+    "en": {
+        "go_cta": "Open Builder Center and log my visit",
+        "go_title": "Logging your visit…",
+        "go_body": "Taking you to Builder Center in a second.",
+        "go_done": "Done, we logged today's visit.",
+        "go_btn": "Log my visit and go",
+        "go_open": "Go to Builder Center",
+        "ext_mobile": "The extension is for Chrome on a computer. On your phone, log your visit with the button in the email or with “Check” on this page.",
+        "story_btn": "Share my progress",
+        "story_hint": "A vertical image ready for your Instagram story.",
+        "story_saved": "Image downloaded. Post it to your story.",
+        "story_title": "My progress on AWS Builder Center",
+        "story_badges": "badges of 21",
+        "story_streak": "{n} days in a row on Builder Center",
+        "story_footer": "Badge coach · {group}",
+        "l_leader": "Leader"
+    },
+    "pt": {
+        "go_cta": "Entrar no Builder Center e marcar minha visita",
+        "go_title": "Marcando sua visita…",
+        "go_body": "Levamos você ao Builder Center em um segundo.",
+        "go_done": "Pronto, marcamos sua visita de hoje.",
+        "go_btn": "Marcar minha visita e entrar",
+        "go_open": "Ir ao Builder Center",
+        "ext_mobile": "A extensão é para o Chrome no computador. No celular, marque sua visita com o botão do e-mail ou com “Marcar” nesta página.",
+        "story_btn": "Compartilhar meu progresso",
+        "story_hint": "Uma imagem vertical pronta para o seu story do Instagram.",
+        "story_saved": "Imagem baixada. Poste no seu story.",
+        "story_title": "Meu progresso no AWS Builder Center",
+        "story_badges": "badges de 21",
+        "story_streak": "{n} dias seguidos entrando no Builder Center",
+        "story_footer": "Coach de badges · {group}",
+        "l_leader": "Líder"
+    }
+}.items():
+    S[_lang].update(_texts)
+
 MONTHS = {
     "es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],

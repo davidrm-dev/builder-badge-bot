@@ -170,6 +170,9 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
                     "paused": t(lang, "l_paused"), "bounced": t(lang, "l_bounced")}
     order = {"risk": 0, "ok": 1, "idle": 2, "paused": 3, "bounced": 4}
     rows = sorted(shown, key=lambda s: (order.get(row_state(s, today)[0], 9), -(s.badge_count or 0)))
+    leaders = {e.strip().lower() for e in cfg.get("leader_emails", [])}
+    star_label = r.esc(t(lang, "l_leader"))
+    star = f'<span class="star" title="{star_label}" aria-label="{star_label}" role="img"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></span>'
     cards = []
     for i, st in enumerate(rows):
         state, visit = row_state(st, today)
@@ -177,7 +180,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         stage = stage_of(min(int(st.badge_count or 0), cat.GOAL)) if st.status in ACTIVE_STATES else ""
         name = st.name or st.alias
         cards.append(f"""<article class="card" data-id="{r.esc(st.sid)}" data-stage="{stage}" data-q="{r.esc((name + " " + st.alias).lower())}">
-  <div class="person">{_avatar(st, i)}<div><div class="name">{r.esc(name)}{_verified(lang, st, compact=True)}</div>
+  <div class="person">{_avatar(st, i)}<div><div class="name">{r.esc(name)}{star if (st.email or "").lower() in leaders else ""}{_verified(lang, st, compact=True)}</div>
   <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a></div></div>
   {r.web_tiles(min(st.badge_count or 0, cat.GOAL), small=True)}
   <div class="spread small"><b>{st.badge_count or 0}/21</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Builder Badge Coach",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Marca sola tu visita, tus likes y tus lecturas en AWS Builder Center para el coach de tu grupo. Opcional.",
   "permissions": [
     "storage"
@@ -20,6 +20,15 @@
       ],
       "js": [
         "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.lambda-url.*.on.aws/*"
+      ],
+      "js": [
+        "connect.js"
       ],
       "run_at": "document_idle"
     }

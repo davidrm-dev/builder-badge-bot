@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from badgecore import catalog as cat
 from badgecore import streaks as sk
 
@@ -9,6 +11,7 @@ from . import render as r
 from .i18n import LANG_NAMES, LANGS, clock, norm, short_date, t
 from .progress import View
 from .store import Student
+from .sync import cached_streak
 
 COMMON_TZ = [
     "America/Mexico_City", "America/Guatemala", "America/Bogota", "America/Lima", "America/Guayaquil",
@@ -141,6 +144,14 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     langs = "".join(f'<option value="{c}"{" selected" if c == lang else ""}>{LANG_NAMES[c]}</option>' for c in LANGS)
     chk = lambda flag: " checked" if flag else ""
     paused = st.status in ("paused", "unsubscribed")
+    # La racha sigue contando después de ganar sus badges: se toma la guardada si es mayor.
+    visit_days = max(v.best_visit, cached_streak(st, "visit")[0])
+    story = json.dumps({
+        "count": min(v.count, cat.GOAL), "goal": cat.GOAL, "colors": r.TILES, "alias": st.alias,
+        "group": cfg["group_name"], "title": t(lang, "story_title"), "badges": t(lang, "story_badges"),
+        "streak": t(lang, "story_streak", n=visit_days) if visit_days > 1 else "", "next": ms,
+        "footer": t(lang, "story_footer", group=cfg["group_name"]),
+    }, ensure_ascii=False).replace("</", "<\\/")
     note = f'<p class="notice" role="status">{r.esc(notice)}</p>' if notice else ""
     inner = f"""
 <main>
@@ -152,6 +163,9 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <p class="lead" style="margin:0">{r.esc(ms)}</p>
   <p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "rewards_note", date=short_date(cat.REWARDS_AS_OF, lang) + " " + str(cat.REWARDS_AS_OF.year)))}
   <a href="{r.esc(cat.LINKS["rewards"])}" target="_blank" rel="noopener">{r.esc(t(lang, "rewards_link"))}</a></p>
+  <div class="row" style="margin-top:18px;align-items:center"><button type="button" id="story-btn">{r.esc(t(lang, "story_btn"))}</button>
+  <span class="small muted" id="story-state" role="status" data-saved="{r.esc(t(lang, "story_saved"))}">{r.esc(t(lang, "story_hint"))}</span></div>
+  <script id="story-data" type="application/json">{story}</script>
 </div></section>
 {"" if st.verified else verify_card(st, token)}
 <section class="band" style="padding-top:0"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
@@ -181,12 +195,28 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <button>{r.esc(t(lang, "save"))}</button>
   </form>
   <div>
-    <details><summary>{r.esc(t(lang, "me_ext_show"))}</summary>
-    <p class="small muted">{r.esc(t(lang, "me_ext_hint"))}</p>
-    <label for="ext_url">URL</label><input id="ext_url" readonly value="{r.esc(base)}" onclick="this.select()">
-    <label for="ext">Token</label><input id="ext" readonly value="{r.esc(ext_token)}" onclick="this.select()">
-    <form method="post" action="/me/ext" style="margin-top:10px">{hidden}<button class="ghost">{r.esc(t(lang, "me_ext_new"))}</button></form>
-    </details>
+    <section class="card ext" id="ext-card" style="margin-top:28px">
+      <h3 class="ico-title" style="margin:0 0 6px">{r.esc(t(lang, "ext_title"))}</h3>
+      <p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "ext_what"))}</p>
+      <div class="only-desk"><details id="ext-steps"><summary class="btn ghost">{r.esc(t(lang, "ext_how"))}</summary>
+      <p class="small muted">{r.esc(t(lang, "ext_note"))}</p>
+      <ol class="steps">
+        <li>{r.esc(t(lang, "ext_s1"))}<br><a class="btn ghost" href="/extension.zip" download style="margin-top:8px">{r.esc(t(lang, "ext_dl"))}</a></li>
+        <li>{r.esc(t(lang, "ext_s2"))}<div class="row" style="margin-top:6px"><input id="chrome_ext" readonly value="chrome://extensions" style="flex:1 1 180px;margin:0" onclick="this.select()"><button type="button" class="ghost" data-copy="chrome_ext" data-done="{r.esc(t(lang, "ext_copied"))}">{r.esc(t(lang, "ext_copy"))}</button></div></li>
+        <li>{r.esc(t(lang, "ext_s3"))}</li>
+        <li>{r.esc(t(lang, "ext_s4"))}</li>
+        <li>{r.esc(t(lang, "ext_s5"))}</li>
+      </ol></details>
+      <div style="margin-top:14px"><button type="button" id="bbb-connect" data-url="{r.esc(base)}" data-token="{r.esc(ext_token)}">{r.esc(t(lang, "ext_connect"))}</button>
+      <p class="small" id="ext-state" role="status" style="margin:10px 0 0" data-ok="{r.esc(t(lang, "ext_connected"))}" data-missing="{r.esc(t(lang, "ext_missing"))}"></p></div>
+      <details style="margin-top:12px"><summary class="small">{r.esc(t(lang, "ext_manual"))}</summary>
+      <p class="small muted">{r.esc(t(lang, "ext_manual_hint"))}</p>
+      <label for="ext_url">{r.esc(t(lang, "ext_url"))}</label><input id="ext_url" readonly value="{r.esc(base)}" onclick="this.select()">
+      <label for="ext">{r.esc(t(lang, "ext_code"))}</label><input id="ext" readonly value="{r.esc(ext_token)}" onclick="this.select()">
+      <form method="post" action="/me/ext" style="margin-top:10px">{hidden}<button class="ghost">{r.esc(t(lang, "me_ext_new"))}</button></form>
+      </details></div>
+      <p class="small muted only-touch" style="margin:0">{r.esc(t(lang, "ext_mobile"))}</p>
+    </section>
     <div class="row" style="margin-top:28px">
       <form method="post" action="/me/sync">{hidden}<button class="ghost">{r.esc(t(lang, "me_sync"))}</button></form>
       <form method="post" action="/me/pause">{hidden}<button class="ghost">{r.esc(t(lang, "me_resume" if paused else "me_pause"))}</button></form>
@@ -195,8 +225,118 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <p class="small muted" style="margin-top:24px">{r.esc(t(lang, "me_autocount"))}</p>
   </div>
 </div></section>
-</main>{PHOTO_JS}"""
+</main>{PHOTO_JS}{EXT_JS}{STORY_JS}"""
     return _shell(lang, t(lang, "me_title"), inner, cfg)
+
+
+STORY_JS = """<script>
+(function () {
+  var b = document.getElementById('story-btn');
+  if (!b) return;
+  var D = JSON.parse(document.getElementById('story-data').textContent);
+  var F = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  function wrap(x, text, left, y, max, lh) {
+    var words = String(text).split(' '), line = '', lines = [];
+    words.forEach(function (w) {
+      var test = line ? line + ' ' + w : w;
+      if (x.measureText(test).width > max && line) { lines.push(line); line = w; } else { line = test; }
+    });
+    if (line) lines.push(line);
+    lines.forEach(function (l, i) { x.fillText(l, left, y + i * lh); });
+    return y + lines.length * lh;
+  }
+  function box(x, a, b, w, h, r) {
+    x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
+    x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
+  }
+  function draw() {
+    // 1080x1920 (9:16). Lo importante queda lejos de los bordes de arriba y abajo, que tapa Instagram.
+    var c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+    var x = c.getContext('2d');
+    x.fillStyle = '#0f0f14'; x.fillRect(0, 0, 1080, 1920);
+    D.colors.forEach(function (col, i) { x.fillStyle = col; x.fillRect(i * 1080 / 7, 0, 1080 / 7 + 1, 28); });
+    x.textBaseline = 'alphabetic';
+    x.fillStyle = '#a9a9b8'; x.font = '600 40px ' + F; var y = wrap(x, D.group, 90, 260, 900, 52);
+    x.fillStyle = '#ffffff'; x.font = '800 66px ' + F; y = wrap(x, D.title, 90, y + 40, 900, 78);
+    x.font = '900 340px ' + F; var n = String(D.count); x.fillText(n, 78, y + 290);
+    var w = x.measureText(n).width;
+    x.fillStyle = '#a9a9b8'; x.font = '800 110px ' + F; x.fillText('/' + D.goal, 100 + w, y + 290);
+    x.font = '600 44px ' + F; x.fillText(D.badges, 90, y + 360);
+    var size = 112, gap = 20, top = y + 420;
+    for (var i = 0; i < D.goal; i++) {
+      x.fillStyle = i < D.count ? D.colors[i % 7] : '#262630';
+      box(x, 90 + (i % 7) * (size + gap), top + Math.floor(i / 7) * (size + gap), size, size, 18); x.fill();
+    }
+    y = top + 3 * (size + gap) + 50;
+    if (D.streak) { x.fillStyle = '#ffffff'; x.font = '800 56px ' + F; y = wrap(x, D.streak, 90, y + 20, 900, 68) + 10; }
+    x.fillStyle = '#d6d6e0'; x.font = '500 42px ' + F; wrap(x, D.next, 90, y + 30, 900, 56);
+    x.fillStyle = '#ffffff'; x.font = '700 48px ' + F; x.fillText('@' + D.alias, 90, 1640);
+    x.fillStyle = '#a9a9b8'; x.font = '500 34px ' + F; wrap(x, D.footer, 90, 1700, 900, 44);
+    return c;
+  }
+  window.bbbStory = draw;  // para probarla
+  b.addEventListener('click', function () {
+    draw().toBlob(function (blob) {
+      var file = new File([blob], 'mi-avance-builder.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function () {});
+        return;
+      }
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      var s = document.getElementById('story-state'); s.textContent = s.dataset.saved;
+    }, 'image/png');
+  });
+})();
+</script>"""
+
+# Donde cada quien edita su propio perfil (la bio). /community/@alias es la vista pública y no deja editar.
+PROFILE_EDIT = "https://builder.aws.com/profile?tab=badges"
+
+EXT_JS = """<script>
+(function () {
+  var b = document.getElementById('bbb-connect'), state = document.getElementById('ext-state');
+  if (!b) return;
+  function ok() { state.textContent = state.dataset.ok; state.className = 'small ok'; b.hidden = true; }
+  document.addEventListener('bbb-connected', ok);
+  if (document.documentElement.dataset.bbbConnected) ok();
+  b.addEventListener('click', function () {
+    // La extensión pone data-bbb-ext en la página; sin ella el botón no puede hacer nada.
+    setTimeout(function () {
+      if (!document.documentElement.dataset.bbbExt) {
+        state.textContent = state.dataset.missing; state.className = 'small muted';
+        document.getElementById('ext-steps').open = true;
+      }
+    }, 300);
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (c) {
+    c.addEventListener('click', function () {
+      var i = document.getElementById(c.dataset.copy), label = c.textContent; i.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+      c.textContent = c.dataset.done; setTimeout(function () { c.textContent = label; }, 2000);
+    });
+  });
+})();
+</script>"""
+
+
+def go_page(lang: str, cfg: dict, token: str) -> str:
+    """Paso intermedio del botón del correo: marca la visita con JavaScript (POST) y sigue a Builder Center.
+    Abrir el enlace no marca nada: los filtros de correo lo abren solos y no corren JavaScript."""
+    dest = cat.routine_link("visit")
+    inner = f"""<main class="band"><div class="narrow">
+<h1>{r.esc(t(lang, "go_title"))}</h1><p class="lead">{r.esc(t(lang, "go_body"))}</p>
+<form method="post" action="/go" id="go-form"><input type="hidden" name="t" value="{r.esc(token)}">
+<input type="hidden" name="task" value="visit"><button>{r.esc(t(lang, "go_btn"))}</button></form>
+<p><a href="{r.esc(dest)}">{r.esc(t(lang, "go_open"))}</a></p></div></main>
+<script>
+(function () {{
+  var f = document.getElementById('go-form'), dest = {json.dumps(dest)};
+  fetch('/go', {{ method: 'POST', headers: {{ 'x-bbb': '1' }}, body: new URLSearchParams(new FormData(f)) }})
+    .catch(function () {{}}).then(function () {{ location.replace(dest); }});
+}})();
+</script>"""
+    return _shell(lang, t(lang, "go_title"), inner, cfg)
 
 
 def verify_card(st: Student, token: str, cfg: dict | None = None) -> str:
@@ -210,7 +350,7 @@ def verify_card(st: Student, token: str, cfg: dict | None = None) -> str:
   <p class="small muted">{r.esc(t(lang, "verify_why", leader=leader))}</p>
   <div class="row"><form method="post" action="/me/verify"><input type="hidden" name="t" value="{r.esc(token)}">
   <button>{r.esc(t(lang, "verify_btn"))}</button></form>
-  <a class="btn ghost" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">{r.esc(t(lang, "verify_edit"))}</a></div>
+  <a class="btn ghost" href="{PROFILE_EDIT}" target="_blank" rel="noopener">{r.esc(t(lang, "verify_edit"))}</a></div>
 </div></div></section>"""
 
 

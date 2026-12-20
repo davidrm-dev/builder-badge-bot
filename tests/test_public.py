@@ -369,3 +369,61 @@ def test_cli_invite_codes_match_the_app():
 
     code = bbb.invite_code()
     assert len(code) == 12 and set(code) <= set(CODE_ALPHABET)
+
+
+def test_extension_download_and_one_click_connect(aws, fake_api, box, mode):
+    """La página personal explica cómo instalar la extensión, la sirve en .zip y la conecta con un botón."""
+    import zipfile
+
+    from mailbot import tokens, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert 'href="/extension.zip"' in page and "chrome://extensions" in page and 'id="bbb-connect"' in page
+    assert 'data-url="https://coach.example"' in page and "Cargar descomprimida" in page
+    assert "https://builder.aws.com/profile?tab=badges" in page  # editar la bio, no la vista pública
+
+    resp = web.handler(event("GET", "/extension.zip"), None)
+    assert resp["statusCode"] == 200 and resp["headers"]["content-type"] == "application/zip"
+    names = zipfile.ZipFile(io.BytesIO(__import__("base64").b64decode(resp["body"]))).namelist()
+    assert "builder-badge-coach/manifest.json" in names and "builder-badge-coach/connect.js" in names
+    manifest = json.loads(zipfile.ZipFile(io.BytesIO(__import__("base64").b64decode(resp["body"])))
+                          .read("builder-badge-coach/manifest.json"))
+    assert any("connect.js" in cs["js"] for cs in manifest["content_scripts"])
+
+
+def test_email_button_logs_the_visit_only_with_a_post(aws, fake_api, box, mode):
+    """El botón del correo marca la visita, pero abrir el enlace (lo que hacen los filtros de correo) no."""
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    t = tokens.make("me", st.sid)
+    page = web.handler(event("GET", "/go", query=f"t={t}"), None)
+    assert page["statusCode"] == 200 and "fetch('/go'" in page["body"] and "builder.aws.com" in page["body"]
+    assert not Store().checkins(st.sid).get("visit"), "abrir el enlace no marca nada"
+    resp = web.handler(event("POST", "/go", form={"t": t, "task": "visit"}, headers={"x-bbb": "1"}), None)
+    assert json.loads(resp["body"])["ok"] and Store().checkins(st.sid).get("visit")
+    # un enlace viejo o roto igual lleva a Builder Center
+    assert web.handler(event("GET", "/go", query="t=roto"), None)["headers"]["location"].startswith("https://builder.aws.com")
+
+
+def test_leaders_join_without_waiting_and_get_a_star(aws, fake_api, box, mode):
+    from mailbot import tokens, web
+
+    mode("approval")
+    assert _join(_code(), "LIDER@tugrupo.org", "lider1")["statusCode"] == 200
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("lider@tugrupo.org"))
+    assert st.status == "active", "el líder no espera su propia aprobación"
+    cookie, _ = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    assert 'class="star" title="Líder"' in board
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert 'id="story-btn"' in page and '"goal": 21' in page and "only-touch" in page

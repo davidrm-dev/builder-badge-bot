@@ -271,6 +271,8 @@ def cmd_deploy(args) -> None:
             print(f"✓ La identidad {cfg.get('sender_identity')} ya existe en SES; el stack no la toca.")
         except RuntimeError:
             pass
+    # La extensión viaja con la Lambda para servirla en /extension.zip (src/extension está en .gitignore)
+    shutil.copytree(ROOT / "extension", ROOT / "src" / "extension", dirs_exist_ok=True)
     # Carpeta de build corta: en Windows, una ruta de proyecto larga pasa el límite de 260 caracteres
     # cuando pip descomprime dependencias (WinError 206).
     build_dir = Path(tempfile.gettempdir()) / f"bbb-build-{slug}"

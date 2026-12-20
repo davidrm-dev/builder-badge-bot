@@ -22,6 +22,7 @@ def first_name(st: Student) -> str:
 def student_links(base: str, st: Student) -> dict[str, str]:
     return {
         "me": f"{base}/me?t={tokens.make('me', st.sid)}",
+        "go": f"{base}/go?t={tokens.make('me', st.sid)}",
         "unsub": f"{base}/u?t={tokens.make('unsub', st.sid)}",
     }
 
@@ -126,8 +127,10 @@ def daily(st: Student, v: View, cfg: dict, base: str, *, new_badges: list[str], 
                     f'<div style="font:600 18px/1.4 Arial,sans-serif;color:{r.INK};margin-top:6px">{r.esc(phrase)}</div></div>')
         text += ["", f"{t(lang, 'leader_says', leader=cfg['leader_name'])} {phrase}"]
 
-    body.append(f'<div style="margin-top:22px">{r.email_button(links["me"], t(lang, "cta"))}</div>')
-    text += ["", f"{t(lang, 'cta')}: {links['me']}"]
+    body.append(f'<div style="margin-top:22px">{r.email_button(links["go"], t(lang, "go_cta"))}</div>'
+                f'<p style="font:15px Arial,sans-serif;margin:14px 0 0"><a href="{r.esc(links["me"])}" style="color:{r.INK}">'
+                f'{r.esc(t(lang, "cta"))}</a></p>')
+    text += ["", f"{t(lang, 'go_cta')}: {links['go']}", f"{t(lang, 'cta')}: {links['me']}"]
 
     fh, ft = _footer(lang, cfg, links)
     html = r.email_layout(lang=lang, title=subject, preheader=t(lang, "pre_daily"), group=cfg["group_name"],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import os
@@ -10,7 +11,9 @@ import re
 import secrets
 import time
 import urllib.parse
+import zipfile
 from datetime import UTC, datetime
+from pathlib import Path
 
 from badgecore import builder_api as api
 from badgecore import catalog as cat
@@ -200,7 +203,8 @@ def confirm(req: Req) -> dict:
             return html(pages.confirm_page(lang, c, req.param("t")))
         return redirect(f"/me?t={tokens.make('me', st.sid)}")
     _verify_code(st)
-    if st.status == "pending" and c.get("join_mode", "approval") == "approval":
+    # Los líderes son parte de la comunidad: entran sin esperar su propia aprobación.
+    if st.status == "pending" and c.get("join_mode", "approval") == "approval" and not _is_leader_email(c, st.email):
         store().set_status(st.sid, "awaiting")
         st.status = "awaiting"
         try:
@@ -269,6 +273,31 @@ def me_page(req: Req, notice: str | None = None) -> dict:
     v = progress.for_student(store(), st)
     ext = tokens.make("ext", st.sid, v=int(st.ext_token_ver or 1))
     return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice))
+
+
+def go_page(req: Req) -> dict:
+    data = tokens.read(req.param("t"), "me")
+    if not data or not (st := store().get(data["s"])):
+        return redirect(cat.routine_link("visit"))  # enlace viejo: igual lo llevamos a Builder Center
+    return html(pages.go_page(norm(st.lang), cfg(), req.param("t")))
+
+
+def go_post(req: Req) -> dict:
+    """Marca la visita de hoy desde el botón del correo (siempre con POST, nunca al abrir el enlace)."""
+    data = tokens.read(req.param("t"), "me")
+    st = store().get(data["s"]) if data else None
+    if st and st.status in ("active", "paused"):
+        store().add_checkin(st.sid, sk.utc_today(), "visit", source="email")
+        refresh_streak_cache(store(), st)
+    if _fetch(req):
+        return _json({"ok": bool(st)})
+    lang = norm(st.lang) if st else req.lang
+    return html(pages.message(lang, cfg(), t(lang, "go_done" if st else "bad_link"), "",
+                              f'<a class="btn" href="{cat.routine_link("visit")}">{t(lang, "go_open")}</a>'))
+
+
+def _is_leader_email(c: dict, email: str) -> bool:
+    return (email or "").strip().lower() in {e.strip().lower() for e in c.get("leader_emails", [])}
 
 
 def me_check(req: Req) -> dict:
@@ -520,6 +549,29 @@ def leader_export(req: Req) -> dict:
             "body": "\ufeff" + leader.export_csv(store().students())}
 
 
+def _extension_dir() -> Path | None:
+    """En Lambda, bbb.py la copia a src/extension; en el repo está en extension/."""
+    here = Path(__file__).resolve().parents[1]
+    for d in (here / "extension", here.parent / "extension"):
+        if (d / "manifest.json").is_file():
+            return d
+    return None
+
+
+def extension_zip(req: Req) -> dict:
+    folder = _extension_dir()
+    if folder is None:
+        return {"statusCode": 404, "headers": {"content-type": "text/plain"}, "body": "not found"}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(folder.iterdir()):
+            if f.is_file():
+                z.write(f, f"builder-badge-coach/{f.name}")
+    return {"statusCode": 200, "isBase64Encoded": True, "body": base64.b64encode(buf.getvalue()).decode(),
+            "headers": {"content-type": "application/zip", "cache-control": "public, max-age=3600",
+                        "content-disposition": 'attachment; filename="builder-badge-coach.zip"'}}
+
+
 def leader_qr(req: Req) -> dict:
     if not _leader(req):
         return redirect("/leader")
@@ -685,7 +737,8 @@ def leader_mode(req: Req) -> dict:
 # --------------------------------------------------------------------------- router
 ROUTES = {
     ("GET", "/"): join_page, ("POST", "/join"): join_post, ("GET", "/c"): confirm, ("POST", "/c"): confirm,
-    ("GET", "/privacidad"): privacy,
+    ("GET", "/go"): go_page, ("POST", "/go"): go_post,
+    ("GET", "/privacidad"): privacy, ("GET", "/extension.zip"): extension_zip,
     ("GET", "/me"): me_page, ("POST", "/me/check"): me_check, ("POST", "/me/prefs"): me_prefs,
     ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/ext"): me_ext,
     ("POST", "/me/verify"): me_verify, ("POST", "/me/delete"): me_delete,
