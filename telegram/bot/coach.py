@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 
 from . import badges as cat
 from .db import Store
@@ -21,11 +21,11 @@ _METRIC_ICON = {
 
 def cutoff_local(tz: str) -> str:
     """Hora local en la que cierra el día UTC actual (AWS cuenta las rachas en UTC)."""
-    from datetime import datetime, time, timezone
+    from datetime import datetime, time
     from zoneinfo import ZoneInfo
 
-    now = datetime.now(timezone.utc)
-    end = datetime.combine(now.date() + timedelta(days=1), time(0), tzinfo=timezone.utc)
+    now = datetime.now(UTC)
+    end = datetime.combine(now.date() + timedelta(days=1), time(0), tzinfo=UTC)
     try:
         return end.astimezone(ZoneInfo(tz)).strftime("%H:%M")
     except Exception:  # noqa: BLE001

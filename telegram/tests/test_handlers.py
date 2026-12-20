@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from bot import builder_api as api
 from bot import main as botmain
 from bot.db import Store

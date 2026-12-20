@@ -18,7 +18,7 @@ import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from badgecore import builder_api as api
 from badgecore import streaks as sk
@@ -113,7 +113,7 @@ def process(store: Store, st: Student, cfg: dict, base: str, now: datetime) -> s
         if sync_slot(st, now):
             sync_badges(store, st, now)
             return "synced"
-    except Exception:  # noqa: BLE001 - un estudiante con datos raros no frena al resto
+    except Exception:
         log.exception("Fallo procesando %s", st.sid)
         return "error"
     return "skip"
@@ -129,7 +129,7 @@ def weekly_digest(store: Store, students: list[Student], cfg: dict, base: str, n
     active = [s for s in students if s.status == "active"]
     new = 0
     for s in active:
-        for item in store._items(f"S#{s.sid}", "BADGE#"):  # noqa: SLF001
+        for item in store._items(f"S#{s.sid}", "BADGE#"):
             if item.get("awarded_epoch") and float(item["awarded_epoch"]) / 1000 >= week_ago:
                 new += 1
     risk = sum(1 for s in active if leader.row_state(s, today)[0] == "risk")
@@ -154,7 +154,7 @@ def clean_suppressed(store: Store, students: list[Student], now: datetime) -> in
 
 
 def run(now: datetime | None = None) -> dict:
-    now = (now or datetime.now(timezone.utc)).replace(minute=5, second=0, microsecond=0)
+    now = (now or datetime.now(UTC)).replace(minute=5, second=0, microsecond=0)
     store = Store()
     cfg = config.merged(store.settings())
     base = os.environ.get("PUBLIC_URL", "").rstrip("/")

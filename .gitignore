@@ -13,3 +13,4 @@ src/group.config.json
 preview/
 .aws-sam/
 samconfig.toml
+.local-outbox/

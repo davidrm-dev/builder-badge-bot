@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from conftest import event
 
@@ -130,7 +130,7 @@ def test_scheduler_sends_once_in_local_hour(aws, fake_api, outbox):
     st, _ = _signup(fake_api, outbox)
     Store().activate(st.sid)
     # 08:05 en Bogotá = 13:05 UTC
-    at_8 = datetime(2026, 12, 21, 13, 5, tzinfo=timezone.utc)
+    at_8 = datetime(2026, 12, 21, 13, 5, tzinfo=UTC)
     summary = scheduler.run(at_8)
     assert summary.get("sent") == 1
     daily = list(outbox.glob("*-daily.html"))
@@ -152,7 +152,7 @@ def test_new_badge_shows_in_next_email(aws, fake_api, outbox):
     from mailbot.sync import sync_badges
     sync_badges(Store(), Store().get(st.sid))
     fake_api["badges"].append(api.AwardedBadge("activity_badge.article.20read", "Avid Reader", "Getting Started", 1.8e12))
-    scheduler.run(datetime(2026, 12, 21, 13, 5, tzinfo=timezone.utc))
+    scheduler.run(datetime(2026, 12, 21, 13, 5, tzinfo=UTC))
     eml = next(outbox.glob("*-daily.eml")).read_bytes()
     import email
     msg = email.message_from_bytes(eml)
@@ -166,9 +166,9 @@ def test_weekly_cadence_only_mondays(aws, fake_api, outbox):
 
     st, _ = _signup(fake_api, outbox, cadence="weekly")
     Store().activate(st.sid)
-    tuesday = datetime(2026, 12, 22, 13, 5, tzinfo=timezone.utc)
+    tuesday = datetime(2026, 12, 22, 13, 5, tzinfo=UTC)
     assert scheduler.run(tuesday).get("sent") is None
-    monday = datetime(2026, 12, 28, 13, 5, tzinfo=timezone.utc)
+    monday = datetime(2026, 12, 28, 13, 5, tzinfo=UTC)
     assert scheduler.run(monday).get("sent") == 1
 
 
@@ -179,7 +179,7 @@ def test_auto_adjust_to_weekly_after_10_idle_days(aws, fake_api, outbox):
     st, _ = _signup(fake_api, outbox)
     Store().activate(st.sid)
     Store().update(st.sid, last_checkin="2026-12-01")
-    monday = datetime(2026, 12, 28, 13, 5, tzinfo=timezone.utc)
+    monday = datetime(2026, 12, 28, 13, 5, tzinfo=UTC)
     assert scheduler.run(monday).get("sent") == 1
     assert Store().get(st.sid).cadence == "weekly"
     html = next(outbox.glob("*-daily.html")).read_text(encoding="utf-8")

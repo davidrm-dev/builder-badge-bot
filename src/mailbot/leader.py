@@ -81,7 +81,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     for i, st in enumerate(rows):
         state, visit = row_state(st, today)
         streak = (f'{visit} {t(lang, "days")}' if st.share_progress else t(lang, "l_private"))
-        cards.append(f"""<article class="card">
+        cards.append(f"""<article class="card" data-q="{r.esc(((st.name or "") + " " + st.alias).lower())}">
   <div class="person">{_avatar(st, i)}<div><div class="name">{r.esc(st.name or st.alias)}</div>
   <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a></div></div>
   {r.web_tiles(min(st.badge_count or 0, cat.GOAL), small=True)}
@@ -139,9 +139,20 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
 <section class="band"><div class="wrap">
   <form class="row" method="get" action="/leader" style="margin-bottom:18px;align-items:end">
     <div style="flex:1 1 160px"><label for="cohort">{r.esc(t(lang, "l_cohort"))}</label><select id="cohort" name="cohort" onchange="this.form.submit()">{cohort_opts}</select></div>
-    <div style="flex:3 1 240px"><label for="q">{r.esc(t(lang, "l_search"))}</label><input id="q" name="q" value="{r.esc(query)}"></div>
-  </div>
+    <div style="flex:3 1 240px"><label for="q">{r.esc(t(lang, "l_search"))}</label><input id="q" name="q" type="search" value="{r.esc(query)}" autocomplete="off"></div>
+  </form>
   {grid}
+  <script>
+  (function () {{  // filtra mientras escribes; Enter sigue buscando en el servidor
+    var q = document.getElementById("q");
+    q.addEventListener("input", function () {{
+      var term = q.value.trim().toLowerCase();
+      document.querySelectorAll("article[data-q]").forEach(function (card) {{
+        card.hidden = term !== "" && card.dataset.q.indexOf(term) === -1;
+      }});
+    }});
+  }})();
+  </script>
 </div></section>
 <section class="band" style="background:var(--card)"><div class="wrap">
   <h2 style="margin-top:0">{r.esc(t(lang, "l_incentives"))}</h2>

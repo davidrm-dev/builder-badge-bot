@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from badgecore import catalog as cat
 from badgecore import streaks as sk
@@ -20,7 +20,7 @@ def test_match_new_ids_and_aliases():
 
 
 def test_next_targets_skips_further_goals_of_same_metric():
-    targets = cat.next_targets(set(b.key for b in cat.CORE if b.phase == 1), limit=5)
+    targets = cat.next_targets({b.key for b in cat.CORE if b.phase == 1}, limit=5)
     metrics = [b.metric for b in targets if b.metric]
     assert len(metrics) == len(set(metrics))
 
@@ -40,7 +40,7 @@ def test_weekly_streak_monday_to_sunday():
 
 
 def test_cutoff_in_local_time():
-    now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 15, 0, tzinfo=UTC)
     assert sk.cutoff_local("America/Bogota", now).hour == 19
     assert sk.cutoff_local("Asia/Tokyo", now).hour == 9
     assert round(sk.hours_left(now)) == 9

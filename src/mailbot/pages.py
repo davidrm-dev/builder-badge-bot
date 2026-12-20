@@ -118,8 +118,8 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     cads = "".join(f'<option value="{c}"{" selected" if c == st.cadence else ""}>{r.esc(t(lang, "c_" + c))}</option>'
                    for c in ("daily", "weekdays", "weekly"))
     langs = "".join(f'<option value="{c}"{" selected" if c == lang else ""}>{LANG_NAMES[c]}</option>' for c in LANGS)
-    chk = lambda flag: " checked" if flag else ""  # noqa: E731
-    paused = st.status == "paused"
+    chk = lambda flag: " checked" if flag else ""
+    paused = st.status in ("paused", "unsubscribed")
     note = f'<p class="notice" role="status">{r.esc(notice)}</p>' if notice else ""
     inner = f"""
 <main>

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import secrets
 import shutil
@@ -97,6 +98,20 @@ def ask(question: str, default: str = "") -> str:
 
 
 # --------------------------------------------------------------------------- comandos
+WINDOWS_PATHS = {
+    "aws": [r"C:\Program Files\Amazon\AWSCLIV2\aws.exe", r"%LOCALAPPDATA%\Programs\Amazon\AWSCLIV2\aws.exe"],
+    "sam": [r"C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd", r"C:\Program Files\Amazon\AWSSAMCLI\bin\sam.exe"],
+}
+
+
+def installed_but_not_on_path(tool: str) -> str | None:
+    """En Windows, winget instala en rutas fijas que una terminal ya abierta todavía no ve."""
+    if os.name != "nt":
+        return None
+    paths = (os.path.expandvars(p) for p in WINDOWS_PATHS.get(tool, []))
+    return next((p for p in paths if Path(p).exists()), None)
+
+
 def cmd_doctor(args) -> None:
     ok = True
     print("Herramientas")
@@ -106,8 +121,12 @@ def cmd_doctor(args) -> None:
     for tool, flag in (("aws", "--version"), ("sam", "--version")):
         exe = shutil.which(tool)
         if exe:
-            out = subprocess.run([exe, flag], capture_output=True, text=True)
+            out = subprocess.run([exe, flag], check=False, capture_output=True, text=True)
             print(f"  ✓ {tool}: {(out.stdout or out.stderr).strip().splitlines()[0]}")
+        elif hidden := installed_but_not_on_path(tool):
+            ok = False
+            print(f"  ✗ {tool}: está instalado ({hidden}) pero esta terminal no lo ve.\n"
+                  "    → Cierra la terminal y abre una nueva: el instalador cambió el PATH después de abrirla.")
         else:
             ok = False
             print(f"  ✗ {tool}: no instalado")
@@ -285,9 +304,9 @@ def cmd_ses_request(args) -> None:
 
 def cmd_destroy(args) -> None:
     cfg = load_config()
-    if not args.yes:
-        if input(f"Esto borra el stack {stack_name(cfg)}, sus datos y la llave de firma. Escribe el slug para confirmar: ") != cfg["group_slug"]:
-            raise SystemExit("Cancelado.")
+    prompt = f"Esto borra el stack {stack_name(cfg)}, sus datos y la llave de firma. Escribe el slug para confirmar: "
+    if not args.yes and input(prompt) != cfg["group_slug"]:
+        raise SystemExit("Cancelado.")
     sh(["sam", "delete", "--stack-name", stack_name(cfg), "--region", cfg["region"], "--no-prompts"], capture=False)
     sh(["aws", "ssm", "delete-parameter", "--name", f"/builder-badge-bot/{cfg['group_slug']}/signing-key",
         "--region", cfg["region"]], check=False)

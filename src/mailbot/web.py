@@ -10,7 +10,7 @@ import re
 import secrets
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from badgecore import builder_api as api
 from badgecore import catalog as cat
@@ -23,7 +23,7 @@ from .sync import refresh_streak_cache, sync_badges
 
 log = logging.getLogger("mailbot.web")
 log.setLevel(logging.INFO)
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.IGNORECASE)
 _store: Store | None = None
 
 
@@ -146,7 +146,7 @@ def confirm(req: Req) -> dict:
     c = cfg()
     if not data or not (st := store().get(data["s"])):
         return html(pages.message(req.lang, c, t(req.lang, "bad_link"), ""), 400)
-    if st.status == "pending":
+    if st.status in ("pending", "unsubscribed"):  # volver a inscribirse y confirmar es un nuevo sí
         store().activate(st.sid)
         st.status = "active"
         try:
@@ -173,6 +173,8 @@ def me_page(req: Req, notice: str | None = None) -> dict:
     if req.query.get("welcome"):
         notice = t(lang, "welcome", first=(st.name or st.alias).split(" ")[0]) + " " + \
             t(lang, "welcome_body", count=st.badge_count, hour=f"{st.hour:02d}:00")
+    elif req.query.get("bad_tz"):
+        notice = t(lang, "me_bad_tz", tz=req.query["bad_tz"], current=st.tz)
     elif req.query.get("saved"):
         notice = t(lang, "me_saved")
     v = progress.for_student(store(), st)
@@ -211,13 +213,14 @@ def me_prefs(req: Req) -> dict:
         share_progress=req.param("share_progress") == "1",
         share_photo=req.param("share_photo") == "1",
     )
-    return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&saved=1")
+    flag = "saved=1" if not tz or sk.valid_tz(tz) else f"saved=1&bad_tz={urllib.parse.quote(tz[:60])}"
+    return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&{flag}")
 
 
 def me_pause(req: Req) -> dict:
     st = _student(req)
     if st:
-        store().update(st.sid, status="active" if st.status == "paused" else "paused")
+        store().update(st.sid, status="active" if st.status in ("paused", "unsubscribed") else "paused")
     return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&saved=1")
 
 
@@ -346,7 +349,7 @@ def leader_logout(req: Req) -> dict:
 def leader_export(req: Req) -> dict:
     if not _leader(req):
         return redirect("/leader")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    stamp = datetime.now(UTC).strftime("%Y%m%d")
     return {"statusCode": 200, "headers": {"content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
                                            "content-disposition": f'attachment; filename="grupo-{stamp}.csv"'},
             "body": "\ufeff" + leader.export_csv(store().students())}
@@ -425,6 +428,6 @@ def handler(event: dict, context: object) -> dict:
         return {"statusCode": 404, "headers": {"content-type": "text/plain"}, "body": "not found"}
     try:
         return fn(req)
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("Error en %s %s", req.method, req.path)
         return {"statusCode": 500, "headers": {"content-type": "text/plain"}, "body": "error"}

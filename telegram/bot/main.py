@@ -5,10 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import re
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import BadRequest
 from telegram.ext import (
@@ -19,6 +18,8 @@ from telegram.ext import (
     MessageHandler,
     filters,
 )
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 
 from . import badges as cat
 from . import builder_api as api
@@ -59,9 +60,8 @@ def user_tz(user: User) -> ZoneInfo:
 
 def today_for(user: User) -> date:
     """Día de racha: AWS Builder Center cuenta en UTC desde dic-2026, no en la hora local."""
-    from datetime import timezone
 
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 def lang_of(chat_id: int) -> str:

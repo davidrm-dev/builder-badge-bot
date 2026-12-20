@@ -137,6 +137,7 @@ AGENTS.md            ← esto
 group.config.example.json
 scripts/bbb.py       ← asistente: doctor, init, costs, deploy, identity, ses-request, destroy
 scripts/preview.py   ← genera previews HTML sin AWS
+scripts/local.py     ← el coach completo en localhost, sin AWS: correos en /_dev/outbox, scheduler en /_dev/run
 template.yaml        ← SAM: 2 Lambdas, 1 tabla, 1 schedule, SES
 src/badgecore/       ← catálogo de badges (badges.json), rachas UTC, cliente de la API pública
 src/mailbot/         ← web (Function URL), scheduler, correos, panel del líder, i18n es/en/pt
@@ -147,3 +148,7 @@ docs/                ← costos, privacidad, ideas, política IAM
 ```
 
 Pruebas: `pip install boto3 "moto[dynamodb,ssm]" pytest tzdata && python -m pytest tests`.
+
+Si el líder quiere ver el producto antes de tocar su cuenta de AWS, córrele `python scripts/local.py` y
+ábrele http://localhost:8787: puede inscribirse, ver su correo en `/_dev/outbox` y entrar al panel con
+el correo de líder del `group.config.example.json`. Todo vive en memoria y se borra al cerrar.

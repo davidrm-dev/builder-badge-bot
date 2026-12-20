@@ -79,6 +79,7 @@ pip install boto3 "moto[dynamodb,ssm]" pytest tzdata
 python -m pytest tests            # edición email
 cd telegram && python -m pytest   # bot de Telegram
 python scripts/preview.py         # genera preview/ con las páginas y el correo de ejemplo
+python scripts/local.py           # el coach completo en http://localhost:8787, sin AWS (DynamoDB simulado)
 ```
 
 ## Licencia

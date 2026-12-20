@@ -7,14 +7,25 @@
   const SIGN_IN = /^(sign in|iniciar sesión|entrar|fazer login)$/i;
   const LIKE = /^(like|me gusta|curtir)\b/i;
 
-  const signedIn = () =>
-    ![...document.querySelectorAll('header button, header a, [role=banner] button')]
-      .some((el) => SIGN_IN.test((el.textContent || el.getAttribute('aria-label') || '').trim()));
+  // true: hay sesión · false: aparece "Iniciar sesión" · null: la cabecera todavía no pinta, no sabemos.
+  const session = () => {
+    const els = [...document.querySelectorAll('header button, header a, [role=banner] button')];
+    if (els.length < 3) return null;
+    return !els.some((el) => SIGN_IN.test((el.textContent || el.getAttribute('aria-label') || '').trim()));
+  };
+  const signedIn = () => session() === true;
 
   const send = (task) => chrome.runtime.sendMessage({ type: 'checkin', task });
 
-  // Builder Center es una SPA: esperamos a que pinte la cabecera antes de mirar la sesión.
-  setTimeout(() => { if (signedIn()) send('visit'); }, 4000);
+  // Builder Center es una SPA: esperamos a que pinte la cabecera. Ante la duda no marcamos nada,
+  // porque una visita marcada que AWS no contó le haría creer al estudiante que su racha está a salvo.
+  let tries = 0;
+  const checkVisit = () => {
+    const state = session();
+    if (state === true) send('visit');
+    else if (state === null && ++tries < 5) setTimeout(checkVisit, 3000);
+  };
+  setTimeout(checkVisit, 4000);
 
   let readTimer = null;
   const watchRead = () => {

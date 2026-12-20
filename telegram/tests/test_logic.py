@@ -1,7 +1,6 @@
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 
 import pytest
-
 from bot import badges as cat
 from bot import coach
 from bot.db import Store
@@ -149,10 +148,10 @@ def test_catalog_follows_december_2026_refresh():
 
 
 def test_today_is_utc_day():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from bot.db import User
     from bot.main import today_for
 
     user = User(chat_id=1, alias=None, bp_id=None, name=None, tz="Pacific/Kiritimati", hour=9, minute=0, enabled=True, lang="es")
-    assert today_for(user) == datetime.now(timezone.utc).date()
+    assert today_for(user) == datetime.now(UTC).date()

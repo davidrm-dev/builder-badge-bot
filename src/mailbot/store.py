@@ -15,7 +15,7 @@ import hashlib
 import os
 import secrets
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import boto3
@@ -74,7 +74,7 @@ class Student:
     like_last: str | None = None
 
     @classmethod
-    def from_item(cls, item: dict) -> "Student":
+    def from_item(cls, item: dict) -> Student:
         data = _plain(item)
         known = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in data.items() if k in known})
@@ -96,7 +96,7 @@ class Store:
                 return st, False
             # El registro pendiente expiró por TTL pero quedó el índice del correo: se limpia.
             self.table.delete_item(Key={"pk": f"EMAIL#{ehash}", "sk": "SID"})
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         st = Student(
             sid=secrets.token_urlsafe(9), email=email.strip(), alias=profile.alias,
             bp_id=profile.builder_profile_id, name=profile.name, avatar=profile.avatar,
@@ -189,7 +189,7 @@ class Store:
 
     # ------------------------------------------------------------------ check-ins (día UTC)
     def add_checkin(self, sid: str, day: date, task: str, source: str = "web") -> bool:
-        ttl = int((datetime.now(timezone.utc) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
+        ttl = int((datetime.now(UTC) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
         try:
             self.table.put_item(
                 Item={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}", "day": day.isoformat(),
@@ -226,7 +226,7 @@ class Store:
         try:
             self.table.put_item(
                 Item={"pk": "GROUP", "sk": f"AWARD#{incentive_id}#{sid}",
-                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                      "at": datetime.now(UTC).isoformat(timespec="seconds")},
                 ConditionExpression=Attr("sk").not_exists(),
             )
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:
@@ -245,7 +245,7 @@ class Store:
                 ConditionExpression="attribute_not_exists(n) OR n < :limit",
                 ExpressionAttributeNames={"#ttl": "ttl"},
                 ExpressionAttributeValues={":one": 1, ":limit": limit,
-                                           ":ttl": int((datetime.now(timezone.utc) + timedelta(days=2)).timestamp())},
+                                           ":ttl": int((datetime.now(UTC) + timedelta(days=2)).timestamp())},
             )
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:
             return False

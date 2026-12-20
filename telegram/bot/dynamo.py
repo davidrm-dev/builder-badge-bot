@@ -12,7 +12,7 @@ Diseño de la tabla (PK/SK):
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import boto3
@@ -53,7 +53,7 @@ class DynamoStore:
             "hour": 9,
             "minute": 0,
             "enabled": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
         }
         self.table.put_item(Item=item, ConditionExpression=Attr("pk").not_exists())
         return self._to_user(item)
@@ -169,7 +169,7 @@ class DynamoStore:
 
     # ---------------- check-ins ----------------
     def add_checkin(self, chat_id: int, day: date, task: str) -> bool:
-        ttl = int((datetime.now(timezone.utc) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
+        ttl = int((datetime.now(UTC) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
         try:
             self.table.put_item(
                 Item={
@@ -217,7 +217,7 @@ class DynamoStore:
             self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
 
         # 2. Insertar sintéticos faltantes
-        ttl = int((datetime.now(timezone.utc) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
+        ttl = int((datetime.now(UTC) + timedelta(days=CHECKIN_TTL_DAYS)).timestamp())
         for offset in range(1, days):
             day = today - timedelta(days=offset)
             sk = f"CHK#{day.isoformat()}#{task}"

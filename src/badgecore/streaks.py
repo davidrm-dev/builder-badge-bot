@@ -8,16 +8,16 @@ a qué hora *suya* se le cierra el día.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def utc_today(now: datetime | None = None) -> date:
-    return (now or utc_now()).astimezone(timezone.utc).date()
+    return (now or utc_now()).astimezone(UTC).date()
 
 
 def week_start(day: date) -> date:
@@ -60,8 +60,8 @@ def at_risk(days: set[date], today: date) -> bool:
 
 
 def _next_utc_midnight(now: datetime | None) -> datetime:
-    now = (now or utc_now()).astimezone(timezone.utc)
-    return datetime.combine(now.date() + timedelta(days=1), time(0), tzinfo=timezone.utc)
+    now = (now or utc_now()).astimezone(UTC)
+    return datetime.combine(now.date() + timedelta(days=1), time(0), tzinfo=UTC)
 
 
 def cutoff_local(tz: str, now: datetime | None = None) -> datetime:
@@ -70,7 +70,7 @@ def cutoff_local(tz: str, now: datetime | None = None) -> datetime:
 
 
 def hours_left(now: datetime | None = None) -> float:
-    now = (now or utc_now()).astimezone(timezone.utc)
+    now = (now or utc_now()).astimezone(UTC)
     return (_next_utc_midnight(now) - now).total_seconds() / 3600
 
 

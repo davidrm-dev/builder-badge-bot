@@ -10,6 +10,7 @@ import logging
 import os
 import threading
 import time
+from datetime import UTC
 from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -103,10 +104,10 @@ def send(to: str, subject: str, html: str, text: str, *, unsub_url: str | None =
 
 def suppressed_since(epoch_start: float) -> set[str]:
     """Correos que SES puso en su lista de supresión (rebote o queja) desde `epoch_start`."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     out: set[str] = set()
-    kwargs = {"StartDate": datetime.fromtimestamp(epoch_start, tz=timezone.utc), "PageSize": 1000}
+    kwargs = {"StartDate": datetime.fromtimestamp(epoch_start, tz=UTC), "PageSize": 1000}
     try:
         while True:
             page = _ses().list_suppressed_destinations(**kwargs)

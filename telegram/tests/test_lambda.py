@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-
 from bot import lambda_scheduler as sched
 from bot import lambda_webhook as webhook
 

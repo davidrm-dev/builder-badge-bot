@@ -6,9 +6,8 @@ from datetime import date, timedelta
 
 import boto3
 import pytest
-from moto import mock_aws
-
 from bot.dynamo import DynamoStore
+from moto import mock_aws
 
 TABLE = "badges-test"
 

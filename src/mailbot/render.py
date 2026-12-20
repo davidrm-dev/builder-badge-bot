@@ -102,7 +102,8 @@ def table(rows: list[str]) -> str:
 
 
 # --------------------------------------------------------------------------- páginas
-PAGE_CSS = """
+PAGE_CSS = """[hidden]{display:none!important}
+
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f0f13);--ink:light-dark(#111114,#f3f3f6);--mute:light-dark(#5d5d68,#a7a7b4);
 --line:light-dark(#e7e7ec,#2a2a33);--card:light-dark(#f6f6f8,#18181f);--empty:light-dark(#eeeef2,#24242c);--accent:#2f5bff;
 --t0:#2f5bff;--t1:#ff5c9d;--t2:#ffcf3a;--t3:#b9a6ff;--t4:#ff6b3d;--t5:#3fd0a8;--t6:#e9d6b6}
