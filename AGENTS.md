@@ -142,7 +142,6 @@ template.yaml        ← SAM: 2 Lambdas, 1 tabla, 1 schedule, SES
 src/badgecore/       ← catálogo de badges (badges.json), rachas UTC, cliente de la API pública
 src/mailbot/         ← web (Function URL), scheduler, correos, panel del líder, i18n es/en/pt
 extension/           ← extensión de Chrome opcional (marca visita, lectura y likes)
-telegram/            ← copia temporal del bot de Telegram; vive en davidrm-dev/builder-badge-bot-telegram
 tests/               ← pytest + moto, sin tocar AWS real
 docs/                ← costos, privacidad, ideas, política IAM
 ```

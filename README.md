@@ -47,7 +47,8 @@ EventBridge Scheduler (cada hora) ─▶ Lambda "scheduler" ─▶ Amazon SES �
 | `template.yaml` | Un stack `builder-badge-bot-<grupo>` con 2 Lambdas, 1 tabla, 1 schedule y SES. |
 | `scripts/bbb.py` | El asistente de instalación. Solo usa la librería estándar. |
 | `extension/` | Extensión de Chrome **opcional** que marca la visita, la lectura y los likes. |
-| `telegram/` | Copia temporal del bot de Telegram original. Ahora vive en su propio repo: [davidrm-dev/builder-badge-bot-telegram](https://github.com/davidrm-dev/builder-badge-bot-telegram), un servicio central que nadie tiene que instalar. |
+
+El bot de Telegram original vive aparte, en [davidrm-dev/builder-badge-bot-telegram](https://github.com/davidrm-dev/builder-badge-bot-telegram): un servicio central que nadie tiene que instalar.
 
 ## Para el estudiante
 
@@ -77,7 +78,6 @@ EventBridge Scheduler (cada hora) ─▶ Lambda "scheduler" ─▶ Amazon SES �
 ```bash
 pip install boto3 "moto[dynamodb,ssm]" pytest tzdata
 python -m pytest tests            # edición email
-cd telegram && python -m pytest   # bot de Telegram
 python scripts/preview.py         # genera preview/ con las páginas y el correo de ejemplo
 python scripts/local.py           # el coach completo en http://localhost:8787, sin AWS (DynamoDB simulado)
 ```
