@@ -566,7 +566,7 @@ def extension_zip(req: Req) -> dict:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(folder.iterdir()):
             if f.is_file():
-                z.write(f, f"builder-badge-coach/{f.name}")
+                z.write(f, f.name)
     return {"statusCode": 200, "isBase64Encoded": True, "body": base64.b64encode(buf.getvalue()).decode(),
             "headers": {"content-type": "application/zip", "cache-control": "public, max-age=3600",
                         "content-disposition": 'attachment; filename="builder-badge-coach.zip"'}}

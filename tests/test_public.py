@@ -389,9 +389,9 @@ def test_extension_download_and_one_click_connect(aws, fake_api, box, mode):
     resp = web.handler(event("GET", "/extension.zip"), None)
     assert resp["statusCode"] == 200 and resp["headers"]["content-type"] == "application/zip"
     names = zipfile.ZipFile(io.BytesIO(__import__("base64").b64decode(resp["body"]))).namelist()
-    assert "builder-badge-coach/manifest.json" in names and "builder-badge-coach/connect.js" in names
+    assert "manifest.json" in names and "connect.js" in names
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(__import__("base64").b64decode(resp["body"])))
-                          .read("builder-badge-coach/manifest.json"))
+                          .read("manifest.json"))
     assert any("connect.js" in cs["js"] for cs in manifest["content_scripts"])
 
 
@@ -427,3 +427,16 @@ def test_leaders_join_without_waiting_and_get_a_star(aws, fake_api, box, mode):
     assert 'class="star" title="Líder"' in board
     page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
     assert 'id="story-btn"' in page and '"goal": 21' in page and "only-touch" in page
+
+
+def test_manifest_match_patterns_are_valid_for_chrome():
+    """Chrome rechaza la extensión entera si un patrón tiene el comodín en medio del dominio."""
+    import re
+    from pathlib import Path
+
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "extension/manifest.json").read_text(encoding="utf-8"))
+    patterns = [*manifest["host_permissions"], *manifest.get("optional_host_permissions", []),
+                *(p for cs in manifest["content_scripts"] for p in cs["matches"])]
+    for p in patterns:
+        host = re.match(r"^(https?|\*)://([^/]+)/", p).group(2)
+        assert host == "*" or "*" not in host.removeprefix("*."), p
