@@ -97,6 +97,22 @@ def _avatar(st: Student, i: int) -> str:
     return f'<div class="avatar" style="background:var(--t{(i * 3) % 7})">{r.esc(initials)}</div>'
 
 
+def _count_label(n: int) -> str:
+    """21 cuentan para Student Rewards; las que pasen de ahí se muestran aparte (21/21 +3)."""
+    return f"{n}/{cat.GOAL}" if n <= cat.GOAL else f"{cat.GOAL}/{cat.GOAL} +{n - cat.GOAL}"
+
+
+_MONTHS_FULL = {
+    "es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "pt": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+}
+
+
+def MONTHS_FULL(lang: str, day: date) -> str:
+    return f"{_MONTHS_FULL[norm(lang)][day.month - 1].capitalize()} {day.year}"
+
+
 def _verified(lang: str, st: Student, compact: bool = False) -> str:
     if compact:
         label = r.esc(t(lang, "verified"))
@@ -182,8 +198,8 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         cards.append(f"""<article class="card" data-id="{r.esc(st.sid)}" data-stage="{stage}" data-q="{r.esc((name + " " + st.alias).lower())}">
   <div class="person">{_avatar(st, i)}<div><div class="name">{r.esc(name)}{star if (st.email or "").lower() in leaders else ""}{_verified(lang, st, compact=True)}</div>
   <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a></div></div>
-  {r.web_tiles(min(st.badge_count or 0, cat.GOAL), small=True)}
-  <div class="spread small"><b>{st.badge_count or 0}/21</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>
+  {r.web_tiles(int(st.badge_count or 0), total=max(cat.GOAL, int(st.badge_count or 0)), small=True)}
+  <div class="spread small"><b>{_count_label(int(st.badge_count or 0))}</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>
   <span class="pill {state}">{r.esc(status_label.get(state, state))}</span></div>
   <form method="post" action="/leader/remove" data-act="remove" data-name="{r.esc(name)}" style="margin-top:10px">{_hidden(csrf, sid=st.sid)}
   <button class="ghost" style="min-height:36px;padding:4px 12px;font-size:14px">{r.esc(t(lang, "l_remove"))}</button></form>
@@ -314,6 +330,29 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   <div class="dlg-head"><h2 id="dlg-hist-t">{r.esc(t(lang, "l_history"))}</h2><button type="button" class="x" data-close aria-label="{r.esc(t(lang, "l_close"))}">×</button></div>
   <div class="dlg-body"><p class="muted" style="margin-top:0">{r.esc(t(lang, "l_history_help"))}</p>{hist_list}</div>
 </dialog>"""
+    # ---- imagen del grupo para redes: solo cifras, nada que identifique a nadie
+    best = max((cached_streak(s, "visit", today)[0] for s in active if s.share_progress), default=0)
+    group_img = {
+        "colors": r.TILES, "group": cfg["group_name"], "title": t(lang, "img_g_title"),
+        "month": f'{MONTHS_FULL(lang, today)}', "members": len(active),
+        "stats": [[len(active), t(lang, "img_g_members")],
+                  [sum(int(s.badge_count or 0) for s in active), t(lang, "img_g_badges")],
+                  [sum(1 for s in active if int(s.badge_count or 0) >= cat.GOAL), t(lang, "img_g_done")],
+                  [best, t(lang, "img_g_streak")]],
+        "stagesTitle": t(lang, "img_g_stages"),
+        "stages": [[t(lang, f"l_stage{min(i, 3)}"), per_stage[i]] for i in range(len(per_stage))],
+        "footer": t(lang, "img_g_footer"),
+    }
+    img_dialog = f"""<dialog id="dlg-img" aria-labelledby="dlg-img-t">
+  <div class="dlg-head"><h2 id="dlg-img-t">{r.esc(t(lang, "l_img_title"))}</h2><button type="button" class="x" data-close aria-label="{r.esc(t(lang, "l_close"))}">×</button></div>
+  <div class="dlg-body">
+    <p class="muted" style="margin-top:0">{r.esc(t(lang, "l_img_help"))}</p>
+    <fieldset class="radios"><legend>{r.esc(t(lang, "l_img_fmt"))}</legend>
+      <label class="radio"><input type="radio" name="gfmt" value="story" checked><span>{r.esc(t(lang, "l_img_story"))}</span></label>
+      <label class="radio"><input type="radio" name="gfmt" value="post"><span>{r.esc(t(lang, "l_img_post"))}</span></label></fieldset>
+    <img id="g-img" class="preview" alt="{r.esc(t(lang, "l_img_alt"))}">
+    <button type="button" id="g-save">{r.esc(t(lang, "l_img_save"))}</button>
+  </div></dialog>"""
     ask_dialog = f"""<dialog id="dlg-ask" class="ask" aria-labelledby="ask-t"><div class="dlg-body">
   <h2 id="ask-t" style="margin-top:0;font-size:22px"></h2><p id="ask-b" class="muted"></p>
   <div class="dlg-foot"><button type="button" class="ghost" data-no>{r.esc(t(lang, "l_cancel"))}</button><button type="button" data-yes></button></div>
@@ -342,6 +381,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     <button type="button" class="ghost" data-open="dlg-inc">{r.esc(t(lang, "l_btn_incentives"))}{congrats}</button>
     <button type="button" class="ghost" data-open="dlg-phr">{r.esc(t(lang, "l_btn_phrases"))}</button>
     <button type="button" class="ghost" data-open="dlg-hist">{r.esc(t(lang, "l_btn_history"))}</button>
+    <button type="button" class="ghost" data-open="dlg-img">{r.esc(t(lang, "l_img_btn"))}</button>
     <a class="btn ghost" href="/leader/export.csv">{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{r.esc(t(lang, "l_logout"))}</a>
   </div></div>
   {kpi_html}
@@ -362,10 +402,54 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
 <footer class="band"><div class="wrap spread"><span>{r.esc(cfg["group_name"])} · {r.esc(t(lang, "not_official"))}</span>
 <form method="get" action="/leader" class="row"><label for="panel_lang" style="margin:0">{r.esc(t(lang, "l_lang"))}</label>
 <select id="panel_lang" name="lang" onchange="this.form.submit()" style="width:auto">{lang_opts}</select></form></div></footer>
-{inc_dialog}{phr_dialog}{hist_dialog}{ask_dialog}
+{inc_dialog}{phr_dialog}{hist_dialog}{img_dialog}{ask_dialog}
+<script id="g-data" type="application/json">{json.dumps(group_img, ensure_ascii=False).replace("</", "<\\/")}</script>
 <script id="l-texts" type="application/json">{json.dumps(texts, ensure_ascii=False).replace("</", "<\\/")}</script>
-<script>{LEADER_JS}</script>"""
+<script>{LEADER_JS}{r.CANVAS_JS}{GROUP_JS}</script>"""
     return r.page(lang=lang, title=t(lang, "l_title"), body=body)
+
+
+GROUP_JS = r"""
+(function () {
+  var dlg = document.getElementById('dlg-img'); if (!dlg) return;
+  var D = JSON.parse(document.getElementById('g-data').textContent), K = window.bbbCanvas, fmt = 'story';
+  var img = document.getElementById('g-img');
+  function draw(top) {
+    var story = fmt === 'story', W = 1080, H = story ? 1920 : 1350;
+    var s = K.start(W, H, D.colors), x = s.x, L = 84, CW = 912, y = top || 0;
+    x.fillStyle = '#a9a9b8'; K.font(x, 600, 34); y = K.wrap(x, D.group, L, y, CW, 44) + 14;
+    x.fillStyle = '#ffffff'; K.font(x, 800, story ? 66 : 58); y = K.wrap(x, D.title, L, y, CW, story ? 76 : 66) + 10;
+    x.fillStyle = '#a9a9b8'; K.font(x, 500, 32); x.fillText(D.month, L, y); y += story ? 84 : 64;
+    var stats = D.stats.filter(function (st, i) { return i < 2 || st[0] > 0; });
+    var cw = (CW - 28) / 2, ch = story ? 216 : 178;
+    stats.forEach(function (st, i) {
+      var cx = L + (i % 2) * (cw + 28), cy = y + Math.floor(i / 2) * (ch + 28);
+      x.fillStyle = '#1c1c26'; K.box(x, cx, cy, cw, ch, 26); x.fill();
+      x.fillStyle = D.colors[[0, 1, 5, 2][i]]; K.font(x, 900, story ? 96 : 80); x.fillText(String(st[0]), cx + 30, cy + 24);
+      x.fillStyle = '#d6d6e0'; K.font(x, 600, 30); K.wrap(x, st[1], cx + 30, cy + (story ? 136 : 114), cw - 60, 38);
+    });
+    y += Math.ceil(stats.length / 2) * (ch + 28) + (story ? 40 : 22);
+    x.fillStyle = '#ffffff'; K.font(x, 700, story ? 44 : 38); x.fillText(D.stagesTitle, L, y); y += story ? 76 : 60;
+    var total = Math.max(1, D.members), bh = story ? 30 : 24;
+    D.stages.forEach(function (st, i) {
+      x.fillStyle = '#ffffff'; K.font(x, 600, story ? 34 : 30); x.fillText(st[0], L, y);
+      x.textAlign = 'right'; K.font(x, 800, story ? 34 : 30); x.fillText(String(st[1]), L + CW, y); x.textAlign = 'left';
+      y += story ? 52 : 44;
+      x.fillStyle = '#262630'; K.box(x, L, y, CW, bh, bh / 2); x.fill();
+      if (st[1]) { x.fillStyle = D.colors[[0, 1, 2, 5][i % 4]]; K.box(x, L, y, Math.max(bh, CW * st[1] / total), bh, bh / 2); x.fill(); }
+      y += bh + (story ? 42 : 30);
+    });
+    x.fillStyle = '#a9a9b8'; K.font(x, 500, 28); x.fillText(D.footer, L, y + 10); y += 50;
+    if (top == null) return draw(Math.max(story ? 170 : 70, (H - y) / 2 - (story ? 50 : 0)));
+    return s.c;
+  }
+  function show() { img.src = draw().toDataURL('image/png'); }
+  dlg.querySelectorAll('input[name=gfmt]').forEach(function (r) { r.addEventListener('change', function () { fmt = r.value; show(); }); });
+  document.querySelectorAll('[data-open="dlg-img"]').forEach(function (b) { b.addEventListener('click', show); });
+  document.getElementById('g-save').addEventListener('click', function () { K.save(draw(), 'grupo-' + fmt + '.png'); });
+  window.bbbGroup = function (f) { fmt = f || fmt; return draw(); };  // para probarla
+})();
+"""
 
 
 LEADER_JS = r"""

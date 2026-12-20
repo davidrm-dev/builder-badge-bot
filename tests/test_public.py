@@ -440,3 +440,80 @@ def test_manifest_match_patterns_are_valid_for_chrome():
     for p in patterns:
         host = re.match(r"^(https?|\*)://([^/]+)/", p).group(2)
         assert host == "*" or "*" not in host.removeprefix("*."), p
+
+
+def test_join_page_speaks_the_group_language_and_can_switch(aws, fake_api, mode):
+    from mailbot import web
+
+    mode("invite")
+    page = web.handler(event("GET", "/", query=f"i={_code()}", headers={"accept-language": "en-US,en"}), None)
+    assert 'lang="es"' in page["body"] and "¿Cómo usamos tus datos?" in page["body"] and 'class="langs"' in page["body"]
+    en = web.handler(event("GET", "/", query=f"i={_code()}&lang=en"), None)
+    assert 'lang="en"' in en["body"] and any(c.startswith("bbb_lang=en;") for c in en["cookies"])
+    again = web.handler(event("GET", "/", query=f"i={_code()}", cookies=["bbb_lang=en"]), None)
+    assert 'lang="en"' in again["body"]
+
+
+def test_more_than_21_badges_does_not_break(aws, fake_api, box, mode):
+    from badgecore import builder_api as api
+    from mailbot import tokens, web
+
+    mode("open")
+    fake_api["badges"] = [api.AwardedBadge(f"activity_badge.extra.{i}", f"Badge {i}", "x", 1.7e12) for i in range(24)]
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    assert st.badge_count == 24
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert "las 21 de los premios y 3 más" in page and 'aria-label="24/24"' in page and '"count": 24' in page
+    cookie, _ = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    assert "21/21 +3" in board and 'id="dlg-img"' in board and '"img_g_members"' not in board
+    data = json.loads(board.split('<script id="g-data" type="application/json">')[1].split("</script>")[0])
+    assert data["stats"][1][0] == 24 and data["stages"][-1][1] == 1  # cuenta en "completaron las 21"
+    assert "@" not in json.dumps(data["stats"])  # solo cifras
+
+
+def test_home_screen_shortcut_for_iphone_and_android(aws, fake_api, box, mode):
+    from mailbot import tokens, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    t = tokens.make("me", st.sid)
+    me = web.handler(event("GET", "/me", query=f"t={t}"), None)["body"]
+    assert f'href="/app?t={t}"' in me
+    page = web.handler(event("GET", "/app", query=f"t={t}"), None)
+    assert page["statusCode"] == 200
+    assert 'rel="manifest"' in page["body"] and 'rel="apple-touch-icon"' in page["body"]
+    assert "Agregar a pantalla de inicio" in page["body"] and "Agregar a la pantalla principal" in page["body"]
+    assert "manifest-src 'self'" in page["headers"]["content-security-policy"]
+    man = json.loads(web.handler(event("GET", "/app.webmanifest", query=f"t={t}"), None)["body"])
+    assert man["start_url"] == f"/go?t={t}&from=home" and man["display"] == "browser"
+    for size in (180, 192, 512):
+        icon = web.handler(event("GET", f"/icon-{size}.png"), None)
+        assert icon["statusCode"] == 200 and icon["headers"]["content-type"] == "image/png"
+    assert web.handler(event("GET", "/app.webmanifest", query="t=roto"), None)["statusCode"] == 404
+
+
+def test_aws_streak_badge_confirms_the_days_in_the_coach(aws, fake_api, box, mode):
+    """Si AWS entrega la badge de 7 días, esos 7 días quedan marcados en el coach y las rachas cuadran."""
+    from datetime import UTC, datetime, timedelta
+
+    from badgecore import builder_api as api
+    from mailbot import web
+    from mailbot.store import Store
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    fake_api["badges"].append(api.AwardedBadge("activity_badge.visitor.streak.7day", "7-Day Login Streak", "x",
+                                               yesterday.timestamp() * 1000))
+    from mailbot.sync import sync_badges
+    sync_badges(Store(), st)
+    days = Store().checkins(st.sid)["visit"]
+    assert len(days) == 7 and max(days) == yesterday.date()
+    assert web.store().get(st.sid).streak_visit == 7

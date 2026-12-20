@@ -139,6 +139,12 @@ img{max-width:100%}
 .spread{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 label{display:block;font-weight:600;margin:14px 0 6px}
 input,select,textarea{width:100%;font:16px Inter,system-ui,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239a9aab' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
+@media (forced-colors:active){select{appearance:auto;-webkit-appearance:auto;background-image:none;padding-right:12px}}
+.langs{display:inline-flex;gap:2px;margin-left:14px}.langs a{padding:4px 7px;border-radius:6px;text-decoration:none;font-size:13px;color:var(--mute)}.langs a[aria-current]{color:var(--ink);background:var(--line)}
+.os .mine{border-color:var(--t0);order:-1}
+.os{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:20px}
+.preview{display:block;max-width:100%;max-height:58vh;margin:12px auto;border-radius:12px;border:1px solid var(--line)}
 textarea{min-height:120px}
 input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--accent)}
 .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:12px 0}
@@ -248,6 +254,57 @@ details>summary.small{min-height:36px;font-weight:500;color:var(--muted);text-de
 """
 
 
+CANVAS_JS = r"""
+window.bbbCanvas = (function () {
+  var F = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  function font(x, weight, size) { x.font = weight + ' ' + size + 'px ' + F; }
+  function lines(x, text, max) {
+    var out = [], line = '';
+    String(text || '').split(' ').forEach(function (w) {
+      var test = line ? line + ' ' + w : w;
+      if (x.measureText(test).width > max && line) { out.push(line); line = w; } else { line = test; }
+    });
+    if (line) out.push(line);
+    return out;
+  }
+  // Escribe con textBaseline "top" y devuelve dónde termina el bloque.
+  function wrap(x, text, left, top, max, lh) {
+    var L = lines(x, text, max);
+    L.forEach(function (l, i) { x.fillText(l, left, top + i * lh); });
+    return top + L.length * lh;
+  }
+  function box(x, a, b, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
+    x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
+  }
+  function start(W, H, colors) {
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var x = c.getContext('2d'); x.textBaseline = 'top';
+    x.fillStyle = '#0f0f14'; x.fillRect(0, 0, W, H);
+    colors.forEach(function (col, i) { x.fillStyle = col; x.fillRect(i * W / colors.length, 0, W / colors.length + 1, 18); });
+    return { c: c, x: x };
+  }
+  // En el celular abre el menú de compartir (Instagram, WhatsApp...); en el computador descarga el PNG.
+  function save(canvas, name, done) {
+    canvas.toBlob(function (blob) {
+      var file = new File([blob], name, { type: 'image/png' });
+      var touch = matchMedia('(pointer:coarse)').matches;
+      if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function () {});
+        return;
+      }
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      if (done) done();
+    }, 'image/png');
+  }
+  return { font: font, lines: lines, wrap: wrap, box: box, start: start, save: save };
+})();
+"""
+
+
 def web_tiles(count: int, total: int = 21, small: bool = False, decorative: bool = False) -> str:
     cells = []
     for i in range(total):
@@ -256,7 +313,8 @@ def web_tiles(count: int, total: int = 21, small: bool = False, decorative: bool
         else:
             cells.append('<i class="tile"></i>')
     label = 'aria-hidden="true"' if decorative else f'role="img" aria-label="{count}/{total}"'
-    return f'<div class="tiles{" sm" if small else ""}" {label}>' + "".join(cells) + "</div>"
+    cols = f' style="grid-template-columns:repeat({total},minmax(0,1fr))"' if total != 21 else ""
+    return f'<div class="tiles{" sm" if small else ""}" {label}{cols}>' + "".join(cells) + "</div>"
 
 
 def page(*, lang: str, title: str, body: str, search: str = "", head: str = "") -> str:

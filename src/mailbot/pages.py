@@ -35,22 +35,36 @@ def _photo_box(lang: str, checked: bool) -> str:
             f' data-default="{1 if checked else 0}"{" checked" if checked else ""}> {r.esc(t(lang, "f_photo"))}</label>')
 
 
-def _shell(lang: str, title: str, inner: str, cfg: dict, head: str = "") -> str:
+LANG_JS = """<script>document.querySelectorAll('[data-lang]').forEach(function (a) {
+  var u = new URL(location.href); u.searchParams.set('lang', a.dataset.lang); a.href = u.pathname + u.search; });</script>"""
+
+
+def _langs(lang: str) -> str:
+    """ES · EN · PT arriba, sin perder el código de invitación de la dirección."""
+    links = "".join(f'<a href="?lang={c}" data-lang="{c}" hreflang="{c}"{' aria-current="true"' if c == lang else ""}>{c.upper()}</a>'
+                    for c in LANGS)
+    return f'<nav class="langs" aria-label="{r.esc(t(lang, "lang_label"))}">{links}</nav>'
+
+
+def _shell(lang: str, title: str, inner: str, cfg: dict, head: str = "", langs: bool = False) -> str:
     leader = r.esc(t(lang, "led_by", leader=cfg["leader_name"]))
     if cfg.get("leader_alias"):  # para que el grupo pueda comprobar quién es su líder
         alias = r.esc(cfg["leader_alias"].lstrip("@"))
         leader = f'<a href="https://builder.aws.com/community/@{alias}" target="_blank" rel="noopener">{leader}</a>'
+    switch = _langs(lang) if langs else ""
     top = (f'<div class="band" style="padding-block:18px"><div class="wrap top"><span>{r.esc(cfg["group_name"])}</span>'
-           f'<span class="small">{leader}</span></div></div>')
+           f'<span class="small">{leader}{switch}</span></div></div>')
+    if langs:
+        inner += LANG_JS
     foot = (f'<footer class="band" style="padding-block:24px"><div class="wrap spread">'
             f'<span>{r.esc(t(lang, "not_official"))}</span>'
             f'<a href="/privacidad?lang={lang}">{r.esc(t(lang, "privacy_link"))}</a></div></footer>')
     return r.page(lang=lang, title=title, body=top + inner + foot, head=head)
 
 
-def message(lang: str, cfg: dict, title: str, body: str, extra: str = "") -> str:
+def message(lang: str, cfg: dict, title: str, body: str, extra: str = "", langs: bool = False) -> str:
     inner = f'<main class="band"><div class="narrow"><h1>{r.esc(title)}</h1><p class="lead">{r.esc(body)}</p>{extra}</div></main>'
-    return _shell(lang, title, inner, cfg)
+    return _shell(lang, title, inner, cfg, langs=langs)
 
 
 def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None = None, invite: str = "") -> str:
@@ -103,7 +117,7 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
 </form>
 </div></main>
 <script>{{const z=document.getElementById('tz');try{{const d=Intl.DateTimeFormat().resolvedOptions().timeZone;if(d&&!{str(bool(v.get("tz"))).lower()})z.value=d}}catch(e){{}}}}</script>{PHOTO_JS}"""
-    return _shell(lang, t(lang, "join_title"), inner, cfg)
+    return _shell(lang, t(lang, "join_title"), inner, cfg, langs=True)
 
 
 def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str = "", notice: str | None = None) -> str:
@@ -146,11 +160,12 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     paused = st.status in ("paused", "unsubscribed")
     # La racha sigue contando después de ganar sus badges: se toma la guardada si es mayor.
     visit_days = max(v.best_visit, cached_streak(st, "visit")[0])
+    extra = max(0, v.count - cat.GOAL)
     story = json.dumps({
-        "count": min(v.count, cat.GOAL), "goal": cat.GOAL, "colors": r.TILES, "alias": st.alias,
-        "group": cfg["group_name"], "title": t(lang, "story_title"), "badges": t(lang, "story_badges"),
-        "streak": t(lang, "story_streak", n=visit_days) if visit_days > 1 else "", "next": ms,
-        "footer": t(lang, "story_footer", group=cfg["group_name"]),
+        "count": v.count, "goal": cat.GOAL, "colors": r.TILES, "alias": st.alias, "group": cfg["group_name"],
+        "title": t(lang, "story_title"), "word": t(lang, "story_word"),
+        "sub": t(lang, "story_more", n=extra) if extra else t(lang, "story_of21"),
+        "streak": visit_days, "days": t(lang, "story_days"), "next": ms,
     }, ensure_ascii=False).replace("</", "<\\/")
     note = f'<p class="notice" role="status">{r.esc(notice)}</p>' if notice else ""
     inner = f"""
@@ -158,8 +173,8 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
 <section class="band"><div class="wrap">
   {note}
   <p class="muted" style="margin:0">{r.esc(t(lang, "hello", first=(st.name or st.alias).split(" ")[0]))} @{r.esc(st.alias)}</p>
-  <div class="big">{v.count}<small>{r.esc(t(lang, "of_goal"))}</small></div>
-  {r.web_tiles(min(v.count, cat.GOAL))}
+  <div class="big">{v.count}<small>{r.esc(t(lang, "of_goal_more", n=v.count - cat.GOAL) if v.count > cat.GOAL else t(lang, "of_goal"))}</small></div>
+  {r.web_tiles(v.count, total=max(cat.GOAL, v.count))}
   <p class="lead" style="margin:0">{r.esc(ms)}</p>
   <p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "rewards_note", date=short_date(cat.REWARDS_AS_OF, lang) + " " + str(cat.REWARDS_AS_OF.year)))}
   <a href="{r.esc(cat.LINKS["rewards"])}" target="_blank" rel="noopener">{r.esc(t(lang, "rewards_link"))}</a></p>
@@ -167,6 +182,9 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <span class="small muted" id="story-state" role="status" data-saved="{r.esc(t(lang, "story_saved"))}">{r.esc(t(lang, "story_hint"))}</span></div>
   <script id="story-data" type="application/json">{story}</script>
 </div></section>
+<section class="band only-touch" style="padding-top:0"><div class="wrap"><div class="card">
+  <h3 style="margin:0 0 6px">{r.esc(t(lang, "app_card_t"))}</h3><p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "app_card_b"))}</p>
+  <a class="btn" href="/app?t={r.esc(token)}">{r.esc(t(lang, "app_card_btn"))}</a></div></div></section>
 {"" if st.verified else verify_card(st, token)}
 <section class="band" style="padding-top:0"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <div>
@@ -229,63 +247,48 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     return _shell(lang, t(lang, "me_title"), inner, cfg)
 
 
-STORY_JS = """<script>
+STORY_JS = "<script>" + r.CANVAS_JS + r"""
 (function () {
   var b = document.getElementById('story-btn');
   if (!b) return;
-  var D = JSON.parse(document.getElementById('story-data').textContent);
-  var F = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-  function wrap(x, text, left, y, max, lh) {
-    var words = String(text).split(' '), line = '', lines = [];
-    words.forEach(function (w) {
-      var test = line ? line + ' ' + w : w;
-      if (x.measureText(test).width > max && line) { lines.push(line); line = w; } else { line = test; }
-    });
-    if (line) lines.push(line);
-    lines.forEach(function (l, i) { x.fillText(l, left, y + i * lh); });
-    return y + lines.length * lh;
-  }
-  function box(x, a, b, w, h, r) {
-    x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
-    x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
-  }
-  function draw() {
-    // 1080x1920 (9:16). Lo importante queda lejos de los bordes de arriba y abajo, que tapa Instagram.
-    var c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
-    var x = c.getContext('2d');
-    x.fillStyle = '#0f0f14'; x.fillRect(0, 0, 1080, 1920);
-    D.colors.forEach(function (col, i) { x.fillStyle = col; x.fillRect(i * 1080 / 7, 0, 1080 / 7 + 1, 28); });
-    x.textBaseline = 'alphabetic';
-    x.fillStyle = '#a9a9b8'; x.font = '600 40px ' + F; var y = wrap(x, D.group, 90, 260, 900, 52);
-    x.fillStyle = '#ffffff'; x.font = '800 66px ' + F; y = wrap(x, D.title, 90, y + 40, 900, 78);
-    x.font = '900 340px ' + F; var n = String(D.count); x.fillText(n, 78, y + 290);
-    var w = x.measureText(n).width;
-    x.fillStyle = '#a9a9b8'; x.font = '800 110px ' + F; x.fillText('/' + D.goal, 100 + w, y + 290);
-    x.font = '600 44px ' + F; x.fillText(D.badges, 90, y + 360);
-    var size = 112, gap = 20, top = y + 420;
-    for (var i = 0; i < D.goal; i++) {
+  var D = JSON.parse(document.getElementById('story-data').textContent), K = window.bbbCanvas;
+  function draw(top) {
+    // 1080x1920 (9:16). Arriba y abajo quedan márgenes amplios: Instagram los tapa con su barra.
+    var s = K.start(1080, 1920, D.colors), x = s.x, L = 84, CW = 912, y = top || 0;
+    x.fillStyle = '#a9a9b8'; K.font(x, 600, 36); y = K.wrap(x, D.group, L, y, CW, 46) + 16;
+    x.fillStyle = '#ffffff'; K.font(x, 800, 52); y = K.wrap(x, D.title, L, y, CW, 62) + 34;
+    K.font(x, 900, 240); x.fillText(String(D.count), L - 8, y); var nw = x.measureText(String(D.count)).width;
+    x.fillStyle = '#a9a9b8'; K.font(x, 700, 56); x.fillText(D.word, L + nw + 20, y + 150);
+    y += 248;
+    x.fillStyle = '#d6d6e0'; K.font(x, 500, 38); y = K.wrap(x, D.sub, L, y, CW, 50) + 40;
+    var n = Math.max(D.goal, D.count), gap = 18, size = (CW - gap * 6) / 7, rows = Math.ceil(n / 7);
+    for (var i = 0; i < n; i++) {
       x.fillStyle = i < D.count ? D.colors[i % 7] : '#262630';
-      box(x, 90 + (i % 7) * (size + gap), top + Math.floor(i / 7) * (size + gap), size, size, 18); x.fill();
+      K.box(x, L + (i % 7) * (size + gap), y + Math.floor(i / 7) * (size + gap), size, size, 20); x.fill();
     }
-    y = top + 3 * (size + gap) + 50;
-    if (D.streak) { x.fillStyle = '#ffffff'; x.font = '800 56px ' + F; y = wrap(x, D.streak, 90, y + 20, 900, 68) + 10; }
-    x.fillStyle = '#d6d6e0'; x.font = '500 42px ' + F; wrap(x, D.next, 90, y + 30, 900, 56);
-    x.fillStyle = '#ffffff'; x.font = '700 48px ' + F; x.fillText('@' + D.alias, 90, 1640);
-    x.fillStyle = '#a9a9b8'; x.font = '500 34px ' + F; wrap(x, D.footer, 90, 1700, 900, 44);
-    return c;
+    y += rows * size + (rows - 1) * gap + 48;
+    if (D.streak > 1) {
+      x.fillStyle = '#1c1c26'; K.box(x, L, y, CW, 170, 28); x.fill();
+      x.fillStyle = D.colors[2]; K.font(x, 900, 100); x.fillText(String(D.streak), L + 36, y + 30);
+      var sw = x.measureText(String(D.streak)).width;
+      x.fillStyle = '#ffffff'; K.font(x, 600, 36);
+      var tl = K.lines(x, D.days, CW - sw - 110);
+      K.wrap(x, D.days, L + 36 + sw + 30, y + (170 - tl.length * 46) / 2, CW - sw - 110, 46);
+      y += 170 + 44;
+    }
+    x.fillStyle = '#d6d6e0'; K.font(x, 500, 38); y = K.wrap(x, D.next, L, y, CW, 52) + 44;
+    y += 16;
+    x.fillStyle = '#ffffff'; K.font(x, 700, 44); x.fillText('@' + D.alias, L, y);
+    x.fillStyle = '#a9a9b8'; K.font(x, 500, 30); y = K.wrap(x, 'builder.aws.com/community/@' + D.alias, L, y + 60, CW, 40);
+    // Primera pasada solo mide; la segunda centra el bloque en la historia.
+    if (top == null) return draw(Math.max(170, (1920 - y) / 2 - 50));
+    return s.c;
   }
   window.bbbStory = draw;  // para probarla
   b.addEventListener('click', function () {
-    draw().toBlob(function (blob) {
-      var file = new File([blob], 'mi-avance-builder.png', { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file] }).catch(function () {});
-        return;
-      }
-      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
-      document.body.appendChild(a); a.click(); a.remove();
-      var s = document.getElementById('story-state'); s.textContent = s.dataset.saved;
-    }, 'image/png');
+    K.save(draw(), 'mi-avance-builder.png', function () {
+      var st = document.getElementById('story-state'); st.textContent = st.dataset.saved;
+    });
   });
 })();
 </script>"""
@@ -339,6 +342,43 @@ def go_page(lang: str, cfg: dict, token: str) -> str:
     return _shell(lang, t(lang, "go_title"), inner, cfg)
 
 
+APP_JS = """<script>
+(function () {
+  var d = document.getElementById('app-data'); if (!d) return;
+  var D = JSON.parse(d.textContent), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), and = /Android/.test(navigator.userAgent);
+  if (ios || and) document.getElementById(ios ? 'os-ios' : 'os-and').classList.add('mine');
+  // "Agregar a inicio" guarda la dirección que se ve: la cambiamos (sin recargar) por la que marca la visita.
+  history.replaceState(null, '', D.go);
+  var btn = document.getElementById('app-install'), prompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; btn.hidden = false; });
+  btn.addEventListener('click', function () { if (prompt) { prompt.prompt(); prompt = null; btn.hidden = true; } });
+})();
+</script>"""
+
+
+def app_page(lang: str, cfg: dict, token: str) -> str:
+    """Instrucciones para dejar el coach en la pantalla de inicio (iPhone y Android).
+    El ícono abre /go, que marca la visita y sigue a Builder Center."""
+    tq = r.esc(token)
+    head = (f'<link rel="manifest" href="/app.webmanifest?t={tq}"><link rel="apple-touch-icon" href="/icon-180.png">'
+            f'<link rel="icon" href="/icon-192.png"><meta name="apple-mobile-web-app-title" content="Coach">'
+            '<meta name="theme-color" content="#0f0f14">')
+    steps = lambda keys: "".join(f"<li>{r.esc(t(lang, k))}</li>" for k in keys)
+    data = json.dumps({"go": f"/go?t={token}&from=home"}).replace("</", "<\\/")
+    inner = f"""<main class="band"><div class="narrow">
+<h1>{r.esc(t(lang, "app_title"))}</h1>
+<p class="lead">{r.esc(t(lang, "app_why"))}</p>
+<p class="notice">{r.esc(t(lang, "app_need"))}</p>
+<button type="button" id="app-install" hidden>{r.esc(t(lang, "app_install"))}</button>
+<div class="os">
+  <section class="card" id="os-ios"><h2 style="margin-top:0">{r.esc(t(lang, "app_iphone"))}</h2><ol class="steps">{steps(("app_i1", "app_i2", "app_i3"))}</ol></section>
+  <section class="card" id="os-and"><h2 style="margin-top:0">{r.esc(t(lang, "app_android"))}</h2><ol class="steps">{steps(("app_a1", "app_a2", "app_a3"))}</ol></section>
+</div>
+<p style="margin-top:24px"><a href="/me?t={tq}">{r.esc(t(lang, "app_back"))}</a></p>
+</div></main><script id="app-data" type="application/json">{data}</script>{APP_JS}"""
+    return _shell(lang, t(lang, "app_title"), inner, cfg, head=head)
+
+
 def verify_card(st: Student, token: str, cfg: dict | None = None) -> str:
     """Paso para comprobar que el perfil de Builder Center es de quien se inscribió."""
     lang = norm(st.lang)
@@ -380,7 +420,7 @@ def privacy(lang: str, cfg: dict) -> str:
     kw = {"leader": cfg["leader_name"], "group": cfg["group_name"]}
     paras = "".join(f"<p>{r.esc(t(lang, f'priv_{i}', **kw))}</p>" for i in range(1, 7))
     inner = f'<main class="band"><div class="narrow"><h1>{r.esc(t(lang, "priv_title"))}</h1>{paras}</div></main>'
-    return _shell(lang, t(lang, "priv_title"), inner, cfg)
+    return _shell(lang, t(lang, "priv_title"), inner, cfg, langs=True)
 
 
 def unsubscribe(lang: str, cfg: dict, token: str) -> str:

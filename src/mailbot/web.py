@@ -20,7 +20,7 @@ from badgecore import catalog as cat
 from badgecore import streaks as sk
 
 from . import config, emails, leader, mailer, pages, progress, tokens
-from .i18n import norm, t
+from .i18n import LANGS, norm, t
 from .store import MAX_WAITING, Store
 from .sync import refresh_streak_cache, sync_badges
 
@@ -59,8 +59,8 @@ class Req:
                 self.cookies[k.strip()] = v.strip()
         host = self.headers.get("host", "localhost")
         self.base = os.environ.get("PUBLIC_URL", "").rstrip("/") or f"https://{host}"
-        self.lang = norm(self.query.get("lang") or (self.headers.get("accept-language") or "")[:2]
-                         or config.base()["default_language"])
+        # El idioma del grupo manda; el navegador en inglés no debe cambiarlo. ?lang= lo cambia y queda guardado.
+        self.lang = norm(self.query.get("lang") or self.cookies.get("bbb_lang") or config.base()["default_language"])
 
     def param(self, name: str, default: str = "") -> str:
         return (self.form.get(name) or self.query.get(name) or default).strip()
@@ -69,7 +69,7 @@ class Req:
 SECURITY_HEADERS = {
     # Nada de terceros salvo las fotos de Builder Center. connect-src deja que el panel guarde sin recargar.
     "content-security-policy": ("default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://avatars.builderprofile.aws.dev data:; "
-                                "script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+                                "script-src 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; "
                                 "frame-ancestors 'none'"),
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
@@ -129,7 +129,7 @@ def _invite_ok(c: dict, code: str) -> bool:
 def _invite_refused(lang: str, c: dict, state: str) -> dict:
     title, body = {"changed": ("invite_changed", "invite_changed_body"), "bad": ("invite_bad", "invite_bad_body")}.get(
         state, ("invite_only", "invite_only_body"))
-    return html(pages.message(lang, c, t(lang, title), t(lang, body, leader=c["leader_name"])), 403)
+    return html(pages.message(lang, c, t(lang, title), t(lang, body, leader=c["leader_name"]), langs=True), 403)
 
 
 def join_page(req: Req) -> dict:
@@ -273,6 +273,37 @@ def me_page(req: Req, notice: str | None = None) -> dict:
     v = progress.for_student(store(), st)
     ext = tokens.make("ext", st.sid, v=int(st.ext_token_ver or 1))
     return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice))
+
+
+STATIC = Path(__file__).resolve().parent / "static"
+
+
+def _png(name: str) -> dict:
+    data = (STATIC / name).read_bytes()
+    return {"statusCode": 200, "isBase64Encoded": True, "body": base64.b64encode(data).decode(),
+            "headers": {"content-type": "image/png", "cache-control": "public, max-age=86400"}}
+
+
+def app_page(req: Req) -> dict:
+    data = tokens.read(req.param("t"), "me")
+    if not data or not (st := store().get(data["s"])):
+        return html(pages.message(req.lang, cfg(), t(req.lang, "bad_link"), ""), 400)
+    return html(pages.app_page(norm(st.lang), cfg(), req.param("t")))
+
+
+def app_manifest(req: Req) -> dict:
+    """El ícono de la pantalla de inicio abre /go con el enlace personal: marca la visita y sigue a Builder Center.
+    display "browser" para que abra en el navegador de siempre, donde está la sesión de Builder Center."""
+    token = req.param("t")
+    if not tokens.read(token, "me"):
+        return {"statusCode": 404, "headers": {"content-type": "text/plain"}, "body": "not found"}
+    c = cfg()
+    body = {"name": f"Coach · {c['group_name']}", "short_name": "Coach", "start_url": f"/go?t={token}&from=home",
+            "scope": "/", "display": "browser", "background_color": "#0f0f14", "theme_color": "#0f0f14",
+            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+    return {"statusCode": 200, "headers": {"content-type": "application/manifest+json", "cache-control": "no-store"},
+            "body": json.dumps(body, ensure_ascii=False)}
 
 
 def go_page(req: Req) -> dict:
@@ -498,7 +529,7 @@ def _invite_url(base: str, c: dict) -> str:
 def leader_page(req: Req, notice: str | None = None) -> dict:
     c = cfg()
     lang = _leader_lang(req, c)
-    cookies = ([f"{LANG_COOKIE}={lang}; Path=/leader; Max-Age=31536000; Secure; SameSite=Lax"]
+    cookies = ([f"{LANG_COOKIE}={lang}; Path=/; Max-Age=31536000; Secure; SameSite=Lax"]
                if req.query.get("lang") else None)
     who = _leader(req)
     if not who:
@@ -738,6 +769,9 @@ def leader_mode(req: Req) -> dict:
 ROUTES = {
     ("GET", "/"): join_page, ("POST", "/join"): join_post, ("GET", "/c"): confirm, ("POST", "/c"): confirm,
     ("GET", "/go"): go_page, ("POST", "/go"): go_post,
+    ("GET", "/app"): app_page, ("GET", "/app.webmanifest"): app_manifest,
+    ("GET", "/icon-180.png"): lambda req: _png("icon-180.png"), ("GET", "/icon-192.png"): lambda req: _png("icon-192.png"),
+    ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"),
     ("GET", "/privacidad"): privacy, ("GET", "/extension.zip"): extension_zip,
     ("GET", "/me"): me_page, ("POST", "/me/check"): me_check, ("POST", "/me/prefs"): me_prefs,
     ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/ext"): me_ext,
@@ -764,7 +798,10 @@ def handler(event: dict, context: object) -> dict:
     if not fn:
         return {"statusCode": 404, "headers": {"content-type": "text/plain"}, "body": "not found"}
     try:
-        return fn(req)
+        resp = fn(req)
+        if req.query.get("lang") in LANGS and isinstance(resp, dict) and resp.get("statusCode") == 200:
+            resp.setdefault("cookies", []).append(f"{LANG_COOKIE}={req.query['lang']}; Path=/; Max-Age=31536000; Secure; SameSite=Lax")
+        return resp
     except Exception:
         log.exception("Error en %s %s", req.method, req.path)
         return {"statusCode": 500, "headers": {"content-type": "text/plain"}, "body": "error"}
