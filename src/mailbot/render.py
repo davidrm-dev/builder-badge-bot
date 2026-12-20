@@ -170,19 +170,70 @@ table.data{width:100%;border-collapse:collapse;font-size:14px}
 table.data td,table.data th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 .quote{font:600 clamp(20px,2.4vw,26px)/1.3 "Inter Tight",Inter,sans-serif;margin:0}
 footer{color:var(--mute);font-size:14px}
+footer a{color:inherit}
+/* avisos de arriba (con Deshacer) */
+.toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;display:grid;gap:8px;width:min(560px,calc(100vw - 24px));pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--ink);color:var(--bg);border-radius:12px;
+padding:10px 10px 10px 18px;box-shadow:0 12px 32px rgba(0,0,0,.28);position:relative;overflow:hidden;font-weight:600}
+.toast button{background:var(--bg);color:var(--ink);min-height:38px;padding:6px 14px;font-size:15px}
+.toast .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--t2);transform-origin:left;animation:shrink linear forwards}
+.toast.err{background:#b3261e;color:#fff}
+@keyframes shrink{to{transform:scaleX(0)}}
+/* ventanas propias */
+dialog{border:0;border-radius:16px;padding:0;background:var(--bg);color:var(--ink);width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 40px);box-shadow:0 24px 64px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(10,10,14,.55)}
+dialog.ask{width:min(460px,calc(100vw - 24px))}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.dlg-head h2{margin:0;font-size:22px}
+.dlg-body{padding:20px 20px 24px}
+.dlg-foot{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:20px}
+.x{width:44px;padding:0;background:transparent;color:var(--ink);border:1px solid var(--line);font-size:22px;line-height:1}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:99px;background:var(--t2);color:#2b2100;font-size:12px;font-weight:700}
+/* tramos del grupo */
+.stages{display:grid;gap:6px;margin-top:10px}
+.stage{display:grid;grid-template-columns:minmax(170px,240px) 1fr 104px;gap:14px;align-items:center;width:100%;min-height:56px;padding:8px 12px;border-radius:10px;
+background:transparent;color:var(--ink);border:1px solid transparent;text-align:left;white-space:normal;font-weight:400}
+.stage:hover{border-color:var(--line)}.stage[aria-pressed=true]{border-color:var(--ink);background:var(--card)}
+.stage b{display:block;font-weight:700}.stage small{color:var(--mute);font-size:13px}
+.track{height:20px;background:var(--empty);border-radius:4px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--t0);border-radius:0 4px 4px 0}
+.stage .n{text-align:right;font-weight:700;white-space:nowrap}
+@media(max-width:620px){.stage{grid-template-columns:1fr auto}.stage .track{grid-column:1/-1;grid-row:2}}
+/* enlace de invitación */
+.invite{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center}
+@media(max-width:620px){.invite{grid-template-columns:1fr}}
+.qr{background:#fff;padding:8px;border-radius:10px;width:152px;height:152px}
+.qr svg{width:100%;height:100%;display:block}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:40px;padding:6px 14px;border-radius:99px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:14px}
+.chip:hover{border-color:var(--ink)}
+.phrase{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
+.preview{text-align:center;padding:22px;border-radius:12px;background:var(--card);margin:0 0 18px}
+.preview .quote{max-width:46ch;margin:6px auto 0}
+.ver{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:#3fd0a8;color:#08261d}
+.ver.no{background:var(--empty);color:var(--mute)}
+.radio{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:8px 0}
+.radio input{width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--accent)}
+.hist{list-style:none;padding:0;margin:0}.hist li{padding:10px 0;border-bottom:1px solid var(--line)}
+.code{font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.06em;background:var(--bg);padding:10px 14px;border-radius:8px;display:inline-block;user-select:all}
+details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.toast .bar{animation:none;display:none}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:drop .2s ease-out}@keyframes drop{from{transform:translateY(-10px);opacity:0}}}
 @media(prefers-reduced-motion:no-preference){.tile.on{animation:pop .35s ease-out both}@keyframes pop{from{transform:scale(.6);opacity:0}}}
 @media(max-width:600px){.tiles{gap:2px}.tile{font-size:0}}
 """
 
 
-def web_tiles(count: int, total: int = 21, small: bool = False) -> str:
+def web_tiles(count: int, total: int = 21, small: bool = False, decorative: bool = False) -> str:
     cells = []
     for i in range(total):
         if i < count:
             cells.append(f'<i class="tile on" style="background:var(--t{(i * 3) % 7});animation-delay:{i * 25}ms">{GLYPHS[i % 7]}</i>')
         else:
             cells.append('<i class="tile"></i>')
-    return f'<div class="tiles{" sm" if small else ""}" role="img" aria-label="{count}/{total}">' + "".join(cells) + "</div>"
+    label = 'aria-hidden="true"' if decorative else f'role="img" aria-label="{count}/{total}"'
+    return f'<div class="tiles{" sm" if small else ""}" {label}>' + "".join(cells) + "</div>"
 
 
 def page(*, lang: str, title: str, body: str, search: str = "", head: str = "") -> str:
@@ -190,7 +241,5 @@ def page(*, lang: str, title: str, body: str, search: str = "", head: str = "") 
 <html lang="{esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
 <style>{PAGE_CSS}</style>{head}</head>
 <body><div class="stripe" aria-hidden="true">{"<i></i>" * 14}</div>{body}</body></html>"""

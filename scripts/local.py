@@ -16,7 +16,9 @@ http://localhost:8787/_dev/run?utc=2026-12-19T13:05
 from __future__ import annotations
 
 import argparse
+import base64
 import html
+import json
 import os
 import sys
 import tempfile
@@ -118,8 +120,9 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
-    def _send(self, status: int, body: str, headers: dict | None = None, cookies: list | None = None) -> None:
-        data = body.encode("utf-8")
+    def _send(self, status: int, body: str, headers: dict | None = None, cookies: list | None = None,
+              binary: bool = False) -> None:
+        data = base64.b64decode(body) if binary else body.encode("utf-8")
         self.send_response(status)
         headers = headers or {"content-type": "text/html; charset=utf-8"}
         for k, v in headers.items():
@@ -143,7 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                  "requestContext": {"http": {"method": self.command}}}
         from mailbot import web
         out = web.handler(event, None)
-        self._send(out.get("statusCode", 200), out.get("body", ""), out.get("headers"), out.get("cookies"))
+        self._send(out.get("statusCode", 200), out.get("body", ""), out.get("headers"), out.get("cookies"),
+                   binary=bool(out.get("isBase64Encoded")))
 
     do_GET = do_POST = do_OPTIONS = _handle
 
@@ -155,6 +159,14 @@ def main() -> None:
     ap.add_argument("--real-api", action="store_true", help="usar la API pública real de Builder Center")
     ap.add_argument("--demo", action="store_true", help="cargar un grupo de ejemplo (usa perfiles inventados)")
     args = ap.parse_args()
+    if args.demo and args.config == ap.get_default("config"):  # el demo trae su propio grupo inventado
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import demo
+
+        demo_cfg = Path(tempfile.gettempdir()) / "bbb-demo.config.json"
+        example = json.loads(Path(args.config).read_text(encoding="utf-8"))
+        demo_cfg.write_text(json.dumps({**example, **demo.CONFIG}, ensure_ascii=False), encoding="utf-8")
+        args.config = str(demo_cfg)
 
     outbox = ROOT / ".local-outbox"
     outbox.mkdir(exist_ok=True)

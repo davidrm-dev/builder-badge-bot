@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 # Las pruebas de siempre usan inscripción abierta; las de invitación y aprobación cambian join_mode.
 _CFG = Path(tempfile.gettempdir()) / "bbb-test-group.config.json"
 _CFG.write_text(json.dumps({**json.loads((ROOT / "group.config.example.json").read_text(encoding="utf-8")),
+                            "group_name": "AWS Student Builder Group UPTC", "leader_name": "David",
                             "join_mode": "open"}, ensure_ascii=False), encoding="utf-8")
 
 os.environ.update({
@@ -74,3 +75,19 @@ def event(method, path, *, form=None, query="", headers=None, cookies=None, body
         h["content-type"] = "application/x-www-form-urlencoded"
     return {"rawPath": path, "rawQueryString": query, "headers": h, "body": raw, "isBase64Encoded": False,
             "cookies": cookies or [], "requestContext": {"http": {"method": method}}}
+
+
+@pytest.fixture
+def mode(tmp_path, monkeypatch):
+    """Cambia join_mode del grupo para la prueba."""
+    from mailbot import config
+
+    def set_mode(value: str) -> None:
+        cfg = json.loads(_CFG.read_text(encoding="utf-8"))
+        path = tmp_path / "group.config.json"
+        path.write_text(json.dumps({**cfg, "join_mode": value}), encoding="utf-8")
+        monkeypatch.setenv("GROUP_CONFIG", str(path))
+        config.base.cache_clear()
+
+    yield set_mode
+    config.base.cache_clear()

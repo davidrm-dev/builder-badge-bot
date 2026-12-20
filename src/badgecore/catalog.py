@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 LANGS = ("es", "en", "pt")
 _DATA = json.loads((Path(__file__).with_name("badges.json")).read_text(encoding="utf-8"))
 LINKS: dict[str, str] = _DATA["links"]
+REWARDS_AS_OF = date.fromisoformat(_DATA["rewards_as_of"])  # fecha de las reglas de Student Rewards que citamos
 
 
 def pick(texts: dict[str, str] | None, lang: str) -> str:

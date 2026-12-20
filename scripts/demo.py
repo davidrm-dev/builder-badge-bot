@@ -34,6 +34,10 @@ PEOPLE = [
     ("Sofía Benítez", 10, 0, 20, True, "unsubscribed", "2026-10"),
 ]
 WAITING = [("Andrés Molina", 3), ("Paula Castaño", 6), ("Tomás Guerrero", 0)]
+UNVERIFIED = {"Juan Pablo Vega", "Gabriela Rojas", "Tomás Guerrero"}  # todavía no pusieron el código en su bio
+# Config del demo: un grupo inventado, para que no salga el nombre de nadie real.
+CONFIG = {"group_slug": "demo", "group_name": "AWS Student Builder Group Universidad Demo", "leader_name": "Ana Torres",
+          "leader_alias": "", "sender_name": "Coach de badges · SBG Demo"}
 
 _badges_by_bp: dict[str, list[api.AwardedBadge]] = {}
 
@@ -70,7 +74,9 @@ def _put(store: Store, name: str, count: int, status: str, cohort: str, share: b
     st = Student(sid=f"demo-{alias}", email=f"{alias}@estudiantes.test", alias=alias, bp_id=f"bp-{alias}", name=name,
                  tz="America/Bogota", lang="es", hour=random.choice([7, 8, 9, 18]), status=status, cohort=cohort,
                  created_at=joined.isoformat(timespec="seconds"), share_progress=share, share_photo=share,
-                 last_call=share, badge_count=count, last_sync=datetime.now(UTC).isoformat(timespec="seconds"))
+                 last_call=share, badge_count=count, last_sync=datetime.now(UTC).isoformat(timespec="seconds"),
+                 verified=name not in UNVERIFIED, verify_code="coach-demo1" if name in UNVERIFIED else "",
+                 status_at=(datetime.now(UTC) - timedelta(days=days_ago)).isoformat(timespec="seconds"))
     awarded = _awarded(count)
     _badges_by_bp[st.bp_id] = awarded
     st.badge_keys = sorted({m.key for b in awarded if (m := cat.match(b.badge_id, b.display_name))})

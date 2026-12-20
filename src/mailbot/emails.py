@@ -181,15 +181,42 @@ def leader_login(lang: str, cfg: dict, url: str) -> tuple[str, str, str]:
     return subject, html, f"{t(lang, 'leader_login_body')}\n\n{url}"
 
 
-def digest(lang: str, cfg: dict, base: str, *, active: int, new: int, risk: int, top: list[tuple[str, int]]) -> tuple[str, str, str]:
+def digest(lang: str, cfg: dict, base: str, *, active: int, new: int, risk: int, top: list[tuple[str, int]],
+           waiting: int = 0) -> tuple[str, str, str]:
     subject = t(lang, "subj_digest", group=cfg["group_name"], active=active, new=new)
     rows = "".join(f'<tr><td style="padding:4px 0">{r.esc(n)}</td><td align="right"><b>{c}</b>/21</td></tr>' for n, c in top)
-    body = (r.p(f"<b>{r.esc(t(lang, 'digest_risk', n=risk))}</b>") + r.table([rows]) + "<br>"
-            + r.email_button(f"{base}/leader", t(lang, "digest_cta")))
-    html = r.email_layout(lang=lang, title=subject, preheader=subject, group=cfg["group_name"], body=body,
+    wait = t(lang, "digest_waiting", n=waiting) if waiting else ""
+    body = ((r.p(f"<b>{r.esc(wait)}</b>") if wait else "") + r.p(f"<b>{r.esc(t(lang, 'digest_risk', n=risk))}</b>")
+            + r.table([rows]) + "<br>" + r.email_button(f"{base}/leader{'#requests' if waiting else ''}", t(lang, "digest_cta")))
+    html = r.email_layout(lang=lang, title=subject, preheader=wait or subject, group=cfg["group_name"], body=body,
                           footer=r.esc(cfg["group_name"]))
-    text = subject + "\n" + t(lang, "digest_risk", n=risk) + "\n" + "\n".join(f"{n}: {c}/21" for n, c in top) + f"\n\n{base}/leader"
+    text = (subject + "\n" + (wait + "\n" if wait else "") + t(lang, "digest_risk", n=risk) + "\n"
+            + "\n".join(f"{n}: {c}/21" for n, c in top) + f"\n\n{base}/leader")
     return subject, html, text
+
+
+def goodbye(st: Student, cfg: dict, why: str) -> tuple[str, str, str]:
+    """Aviso de salida: el líder rechazó la solicitud (rejected), venció sin respuesta (expired) o lo quitó (removed).
+    Va sin enlaces: sus datos ya se borraron."""
+    lang = norm(st.lang)
+    subject = t(lang, "subj_removed" if why == "removed" else "subj_rejected", group=cfg["group_name"])
+    line = t(lang, f"{why}_body", leader=cfg["leader_name"])
+    body = r.p(r.esc(t(lang, "hello", first=first_name(st)))) + r.p(r.esc(line))
+    html = r.email_layout(lang=lang, title=subject, preheader=line, group=cfg["group_name"], body=body,
+                          footer=r.esc(cfg["group_name"]))
+    return subject, html, line
+
+
+def delete_confirm(st: Student, cfg: dict, base: str) -> tuple[str, str, str]:
+    """Borrar la cuenta pide confirmar por correo: el enlace de /me viaja en cada correo y se puede reenviar."""
+    lang = norm(st.lang)
+    url = f"{base}/me/delete?t={tokens.make('delete', st.sid)}"
+    subject = t(lang, "subj_delete")
+    line = t(lang, "delete_body", alias=st.alias, group=cfg["group_name"])
+    body = r.p(r.esc(t(lang, "hello", first=first_name(st)))) + r.p(r.esc(line)) + r.email_button(url, t(lang, "delete_cta"))
+    html = r.email_layout(lang=lang, title=subject, preheader=line, group=cfg["group_name"], body=body,
+                          footer=r.esc(cfg["group_name"]))
+    return subject, html, f"{line}\n\n{url}"
 
 
 def approved(st: Student, cfg: dict, base: str) -> tuple[str, str, str]:

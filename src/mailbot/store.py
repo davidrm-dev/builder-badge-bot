@@ -7,6 +7,8 @@
     GROUP        | SETTINGS                frases, incentivos y código de invitación editados desde el panel
     GROUP        | AWARD#<inc>#<sid>       felicitación de incentivo ya enviada
     GROUP        | QUOTA#<YYYY-MM-DD>      contador de registros del día (freno anti-abuso)
+    GROUP        | LOG#<iso>#<rand>        historial del panel: quién aceptó, rechazó, felicitó (con TTL)
+    GROUP        | LOGIN#<hash>            último enlace de acceso pedido por un líder (freno, con TTL)
 """
 
 from __future__ import annotations
@@ -23,6 +25,17 @@ from boto3.dynamodb.conditions import Attr, Key
 
 CHECKIN_TTL_DAYS = 400
 PENDING_TTL_DAYS = 3
+REQUEST_DAYS = 14  # una solicitud que el líder no responde se borra a los 14 días
+UNSUB_DAYS = 30  # quien se da de baja se borra del todo a los 30 días
+LOG_TTL_DAYS = 90
+MAX_WAITING = 100  # solicitudes esperando a la vez, para que un enlace filtrado no inunde el panel
+# Sin letras ni números que se confundan (l/1, o/0) y sin - ni _: WhatsApp y otros cortan el enlace
+# si termina en uno de esos.
+CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def new_code(n: int = 12) -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(n))
 
 
 def email_hash(email: str) -> str:
@@ -72,6 +85,10 @@ class Student:
     visit_last: str | None = None
     streak_like: int = 0
     like_last: str | None = None
+    # Prueba de que el perfil es de quien se inscribió: un código que pone en su bio de Builder Center.
+    verified: bool = False
+    verify_code: str = ""
+    status_at: str = ""  # cuándo entró al estado actual (para vencer solicitudes y bajas)
 
     @classmethod
     def from_item(cls, item: dict) -> Student:
@@ -150,8 +167,14 @@ class Store:
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
     def count_active(self) -> int:
-        """Puestos ocupados del cupo: los que esperan al líder también apartan el suyo."""
-        return sum(1 for s in self.students() if s.status in ("active", "paused", "awaiting"))
+        """Puestos ocupados del cupo. Las solicitudes no cuentan: el puesto se ocupa al aceptarlas."""
+        return sum(1 for s in self.students() if s.status in ("active", "paused"))
+
+    def count_waiting(self) -> int:
+        return sum(1 for s in self.students() if s.status == "awaiting")
+
+    def set_status(self, sid: str, status: str) -> None:
+        self.update(sid, status=status, status_at=datetime.now(UTC).isoformat(timespec="seconds"), ttl=None)
 
     def delete(self, sid: str) -> None:
         st = self.get(sid)
@@ -160,6 +183,9 @@ class Store:
                 batch.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
             if st:
                 batch.delete_item(Key={"pk": f"EMAIL#{email_hash(st.email)}", "sk": "SID"})
+            for item in self._items("GROUP", "AWARD#"):  # las felicitaciones también son datos suyos
+                if item["sk"].endswith(f"#{sid}"):
+                    batch.delete_item(Key={"pk": "GROUP", "sk": item["sk"]})
 
     def sid_for_email(self, email: str) -> str | None:
         item = self.table.get_item(Key={"pk": f"EMAIL#{email_hash(email)}", "sk": "SID"}).get("Item")
@@ -224,12 +250,57 @@ class Store:
 
     def invite_code(self, renew: bool = False) -> str:
         """Código del enlace de invitación. Se crea la primera vez; renew=True invalida el anterior."""
-        expr = "SET invite_code = :c" if renew else "SET invite_code = if_not_exists(invite_code, :c)"
-        item = self.table.update_item(
-            Key={"pk": "GROUP", "sk": "SETTINGS"}, UpdateExpression=expr,
-            ExpressionAttributeValues={":c": secrets.token_urlsafe(9)}, ReturnValues="ALL_NEW",
-        )["Attributes"]
-        return item["invite_code"]
+        if not renew:
+            item = self.table.update_item(
+                Key={"pk": "GROUP", "sk": "SETTINGS"}, UpdateExpression="SET invite_code = if_not_exists(invite_code, :c)",
+                ExpressionAttributeValues={":c": new_code()}, ReturnValues="ALL_NEW",
+            )["Attributes"]
+            return item["invite_code"]
+        current = self.settings()
+        old = [c for c in [current.get("invite_code"), *(current.get("old_invite_codes") or [])] if c][:20]
+        code = new_code()
+        self.save_settings(invite_code=code, old_invite_codes=old)  # los viejos, para decir "el enlace cambió"
+        return code
+
+    def restore_invite(self, code: str) -> bool:
+        """Deshace un cambio de enlace: vuelve a dejar activo un código anterior."""
+        current = self.settings()
+        old = list(current.get("old_invite_codes") or [])
+        if code not in old:
+            return False
+        old.remove(code)
+        if current.get("invite_code"):
+            old.insert(0, current["invite_code"])
+        self.save_settings(invite_code=code, old_invite_codes=old[:20])
+        return True
+
+    # ------------------------------------------------------------------ historial del panel
+    def log(self, who: str, action: str, detail: str = "") -> None:
+        now = datetime.now(UTC)
+        self.table.put_item(Item={
+            "pk": "GROUP", "sk": f"LOG#{now.isoformat(timespec='seconds')}#{secrets.token_hex(3)}",
+            "who": who, "action": action, "detail": detail[:160],
+            "ttl": int((now + timedelta(days=LOG_TTL_DAYS)).timestamp()),
+        })
+
+    def history(self, limit: int = 60) -> list[dict]:
+        page = self.table.query(KeyConditionExpression=Key("pk").eq("GROUP") & Key("sk").begins_with("LOG#"),
+                                ScanIndexForward=False, Limit=limit)
+        return [{"at": i["sk"].split("#")[1], "who": i.get("who", ""), "action": i.get("action", ""),
+                 "detail": i.get("detail", "")} for i in page.get("Items", [])]
+
+    def login_allowed(self, email: str, every: int = 120) -> bool:
+        """Un enlace de acceso por correo de líder cada `every` segundos."""
+        now = int(datetime.now(UTC).timestamp())
+        try:
+            self.table.put_item(
+                Item={"pk": "GROUP", "sk": f"LOGIN#{email_hash(email)}", "at": now, "ttl": now + 86400},
+                ConditionExpression="attribute_not_exists(sk) OR #at < :limit",
+                ExpressionAttributeNames={"#at": "at"}, ExpressionAttributeValues={":limit": now - every},
+            )
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            return False
+        return True
 
     def award_sent(self, incentive_id: str, sid: str) -> bool:
         """Marca la felicitación como enviada. False si ya se había enviado antes."""

@@ -42,7 +42,7 @@ def base() -> dict:
 def merged(settings: dict | None = None) -> dict:
     """Config base con lo que el líder editó desde el panel (frases, incentivos) encima."""
     data = dict(base())
-    for key in ("leader_phrases", "incentives", "community_links"):
+    for key in ("leader_phrases", "incentives", "community_links", "join_mode"):
         if settings and key in settings:
             data[key] = settings[key]
     return data

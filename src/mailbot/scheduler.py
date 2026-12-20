@@ -18,13 +18,13 @@ import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from badgecore import builder_api as api
 from badgecore import streaks as sk
 
 from . import config, emails, leader, mailer, progress
-from .store import Store, Student
+from .store import REQUEST_DAYS, UNSUB_DAYS, Store, Student
 from .sync import cached_streak, refresh_profile, refresh_streak_cache, sync_badges
 
 log = logging.getLogger("mailbot.scheduler")
@@ -135,7 +135,8 @@ def weekly_digest(store: Store, students: list[Student], cfg: dict, base: str, n
     risk = sum(1 for s in active if leader.row_state(s, today)[0] == "risk")
     top = sorted(((s.name or s.alias, int(s.badge_count or 0)) for s in active), key=lambda x: -x[1])[:5]
     lang = cfg["default_language"]
-    subject, html, text = emails.digest(lang, cfg, base, active=len(active), new=new, risk=risk, top=top)
+    waiting = sum(1 for s in students if s.status == "awaiting")
+    subject, html, text = emails.digest(lang, cfg, base, active=len(active), new=new, risk=risk, top=top, waiting=waiting)
     for to in cfg.get("leader_emails") or []:
         mailer.send(to, subject, html, text, kind="digest")
     return True
@@ -153,6 +154,24 @@ def clean_suppressed(store: Store, students: list[Student], now: datetime) -> in
     return n
 
 
+def purge(store: Store, students: list[Student], cfg: dict, now: datetime) -> int:
+    """Borra del todo las solicitudes sin respuesta (14 días) y las bajas (30 días). Una vez al día."""
+    if now.hour != 3:
+        return 0
+    n = 0
+    for s in students:
+        limit = {"awaiting": REQUEST_DAYS, "unsubscribed": UNSUB_DAYS}.get(s.status)
+        since = s.status_at or s.created_at
+        if not limit or not since or datetime.fromisoformat(since) > now - timedelta(days=limit):
+            continue
+        if s.status == "awaiting":
+            subject, html, text = emails.goodbye(s, cfg, "expired")
+            mailer.send(s.email, subject, html, text, kind="expired")
+        store.delete(s.sid)
+        n += 1
+    return n
+
+
 def run(now: datetime | None = None) -> dict:
     now = (now or datetime.now(UTC)).replace(minute=5, second=0, microsecond=0)
     store = Store()
@@ -165,6 +184,7 @@ def run(now: datetime | None = None) -> dict:
     summary = {k: results.count(k) for k in set(results)}
     summary["digest"] = weekly_digest(store, students, cfg, base, now)
     summary["bounced"] = clean_suppressed(store, students, now)
+    summary["purged"] = purge(store, students, cfg, now)
     log.info("Resumen de la hora %s: %s", now.isoformat(), summary)
     return summary
 

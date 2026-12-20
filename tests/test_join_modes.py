@@ -5,25 +5,8 @@ import re
 import urllib.parse
 from pathlib import Path
 
-import pytest
 from conftest import ROOT, event
 from test_edges import _leader_cookie, _nested_forms
-
-
-@pytest.fixture
-def mode(tmp_path, monkeypatch):
-    """Cambia join_mode del grupo para la prueba."""
-    from mailbot import config
-
-    def set_mode(value: str) -> None:
-        cfg = json.loads((ROOT / "group.config.example.json").read_text(encoding="utf-8"))
-        path = tmp_path / "group.config.json"
-        path.write_text(json.dumps({**cfg, "join_mode": value}), encoding="utf-8")
-        monkeypatch.setenv("GROUP_CONFIG", str(path))
-        config.base.cache_clear()
-
-    yield set_mode
-    config.base.cache_clear()
 
 
 def _mails(outbox: Path, kind: str) -> list[Path]:
@@ -40,12 +23,15 @@ def _join(code: str | None, email: str, alias: str, **extra):
     return web.handler(event("POST", "/join", form=form), None)
 
 
-def _confirm(outbox: Path):
+def _confirm(outbox: Path, follow: bool = False):
     from mailbot import web
 
     html = _mails(outbox, "confirm")[-1].read_text(encoding="utf-8")
     token = re.search(r'/c\?t=([^"&]+)', html).group(1)
-    return web.handler(event("GET", "/c", query=f"t={token}"), None)
+    resp = web.handler(event("POST", "/c", query=f"t={token}"), None)
+    if follow and resp["statusCode"] == 303:  # confirmar lleva al panel personal (o a la página de espera)
+        resp = web.handler(event("GET", "/me", query=resp["headers"]["location"].split("?", 1)[1]), None)
+    return resp
 
 
 def _code() -> str:
@@ -95,8 +81,9 @@ def test_approval_flow(aws, fake_api, outbox, mode):
     mode("approval")
     code = _code()
     _join(code, "ana@uni.edu", "anap")
-    resp = _confirm(outbox)
+    resp = _confirm(outbox, follow=True)
     assert resp["statusCode"] == 200 and "Correo confirmado" in resp["body"] and "David" in resp["body"]
+    assert "Comprueba que el perfil es tuyo" in resp["body"] and "coach-" in resp["body"]
     _join(code, "beto@uni.edu", "betor")
     _confirm(outbox)
 
@@ -202,8 +189,9 @@ def test_demo_seed_shows_every_case(aws, outbox, monkeypatch, mode):
     cookie, _ = _leader_cookie()
     board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
     assert "Solicitudes (3)" in board and "Progreso privado" in board and not _nested_forms(board)
-    for label in ("En riesgo", "Pausado", "Sin actividad", "Correo rebotó", "De baja", "Al día"):
+    for label in ("En riesgo", "Pausado", "Sin actividad", "Correo rebotó", "Al día", "Sin verificar", "Perfil verificado"):
         assert label in board, label
+    assert "Sofía Benítez" not in board  # se dio de baja: ya no aparece en el panel
     st = web.store().get("demo-valentinarios")
     page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)
     assert page["statusCode"] == 200 and "21" in page["body"]

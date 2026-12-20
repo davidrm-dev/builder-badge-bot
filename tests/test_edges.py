@@ -90,7 +90,7 @@ def test_unsubscribed_student_can_come_back_by_signing_up_again(aws, fake_api, o
     st, _ = _active(fake_api, outbox)
     web.handler(event("POST", "/u", query=f"t={tokens.make('unsub', st.sid)}"), None)
     assert Store().get(st.sid).status == "unsubscribed"
-    web.handler(event("GET", "/c", query=f"t={tokens.make('confirm', st.sid)}"), None)
+    web.handler(event("POST", "/c", query=f"t={tokens.make('confirm', st.sid)}"), None)
     assert Store().get(st.sid).status == "active"
 
 
@@ -100,9 +100,17 @@ def test_delete_removes_everything_and_frees_the_email(aws, fake_api, outbox):
 
     st, t = _active(fake_api, outbox)
     web.handler(event("POST", "/me/check", form={"t": t, "task": "visit"}), None)
-    web.handler(event("POST", "/me/delete", form={"t": t}), None)
+    Store().award_sent("primeros-7", st.sid)
+    # Borrar pide confirmar por correo: el enlace de /me viaja en cada correo y se puede reenviar.
+    page = web.handler(event("POST", "/me/delete", form={"t": t}), None)
+    assert page["statusCode"] == 200 and Store().get(st.sid)
+    mail = max(outbox.glob("*-delete.html")).read_text(encoding="utf-8")
+    token = re.search(r'/me/delete\?t=([^"&]+)', mail).group(1)
+    assert "Borrar todo" in web.handler(event("GET", "/me/delete", query=f"t={token}"), None)["body"]
+    assert Store().get(st.sid), "abrir el enlace no borra: hay que tocar el botón"
+    web.handler(event("POST", "/me/delete/confirm", form={"t": token}), None)
     items = Store().table.scan()["Items"]
-    assert not [i for i in items if i["pk"].startswith(("S#", "EMAIL#"))], items
+    assert not [i for i in items if i["pk"].startswith(("S#", "EMAIL#")) or i["sk"].startswith("AWARD#")], items
     st2, _ = _signup(fake_api, outbox)
     assert st2.sid != st.sid
 

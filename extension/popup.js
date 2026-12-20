@@ -28,6 +28,12 @@ $('save').addEventListener('click', async () => {
   const ok = /^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws\/?$/.test(url)
     || /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}\/?$/.test(url);
   if (!ok) { $('url').focus(); return; }
+  // localhost no viene en los permisos de la extensión publicada: se pide solo a quien lo usa para probar.
+  if (url.startsWith('http://')) {
+    const host = new URL(url).hostname;
+    const granted = await chrome.permissions.request({ origins: [`http://${host}/*`] });
+    if (!granted) { $('url').focus(); return; }
+  }
   await chrome.storage.local.set({ url, token: $('token').value.trim() });
   render();
 });

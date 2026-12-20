@@ -86,6 +86,13 @@ def validate(cfg: dict) -> list[str]:
         p.append("default_language: es, en o pt")
     if cfg.get("join_mode", "approval") not in ("approval", "invite", "open"):
         p.append("join_mode: approval (invitación + tú aceptas), invite (basta la invitación) u open")
+    # Lo que viene en group.config.example.json no puede llegar a producción: el grupo vería "Líder: Tu nombre".
+    leftovers = [k for k in ("leader_name", "group_name", "sender_email", "sender_identity")
+                 if "tu nombre" in str(cfg.get(k, "")).lower() or "tu universidad" in str(cfg.get(k, "")).lower()
+                 or "tugrupo.org" in str(cfg.get(k, "")).lower()]
+    leftovers += ["leader_emails"] if any("tugrupo.org" in e.lower() for e in cfg.get("leader_emails") or []) else []
+    if leftovers:
+        p.append("todavía tiene valores del ejemplo en: " + ", ".join(leftovers) + ". Pon los de tu grupo.")
     return p
 
 

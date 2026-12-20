@@ -1,6 +1,7 @@
 {
   "_about": "Catálogo de badges de AWS Builder Center tras el cambio del 11 de diciembre de 2026. Fuente: FAQ oficial (builder.aws.com/faq) + API pública rms/badges. Si AWS vuelve a cambiar las badges, edita SOLO este archivo. 'verified': false = el id o el nombre exacto todavía no se ha visto en la API; el bot igual cuenta cualquier badge que devuelva AWS.",
   "updated": "2026-12-19",
+  "rewards_as_of": "2026-12-11",
   "streak_clock": "UTC",
   "milestones": [
     {"badges": 7,  "reward": {"es": "$10 en créditos AWS", "en": "$10 in AWS credits", "pt": "US$10 em créditos AWS"}},

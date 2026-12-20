@@ -26,7 +26,7 @@ def test_signup_confirm_and_personal_page(aws, fake_api, outbox):
     assert sent, "debe mandarse el correo de confirmación"
     assert "Sí, soy yo" in sent[0].read_text(encoding="utf-8")
 
-    resp = web.handler(event("GET", "/c", query=f"t={tokens.make('confirm', st.sid)}"), None)
+    resp = web.handler(event("POST", "/c", query=f"t={tokens.make('confirm', st.sid)}"), None)
     assert resp["statusCode"] == 303
     st = Store().get(st.sid)
     assert st.status == "active" and st.badge_count == 2
@@ -95,7 +95,7 @@ def test_leader_login_dashboard_incentives(aws, fake_api, outbox):
 
     st, _ = _signup(fake_api, outbox)
     Store().activate(st.sid)
-    Store().update(st.sid, badge_count=8)
+    Store().update(st.sid, badge_count=8, verified=True)  # los incentivos solo cuentan perfiles verificados
 
     resp = web.handler(event("POST", "/leader/login", form={"email": "intruso@x.com"}), None)
     assert not list(outbox.glob("*-leader.html"))

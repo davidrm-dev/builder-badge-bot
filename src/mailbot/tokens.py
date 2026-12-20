@@ -18,6 +18,7 @@ _key: bytes | None = None
 # Caducidad por tipo de acción (segundos)
 TTL = {
     "confirm": 3 * 86400,
+    "delete": 86400,  # confirmar el borrado de la cuenta
     "me": 400 * 86400,  # panel personal y preferencias: viene en cada correo
     "unsub": 400 * 86400,
     "ext": 400 * 86400,  # token de la extensión: se revoca subiendo ext_token_ver

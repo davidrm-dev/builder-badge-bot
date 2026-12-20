@@ -8,27 +8,34 @@ otro lado.
 
 | Dato | Para qué | ¿Lo ve el líder? |
 | --- | --- | --- |
-| Correo | Mandar el correo diario | Sí, en el CSV (para invitar a actividades del grupo) |
+| Correo | Mandar el correo diario | Sí, el líder y sus co-líderes: en Solicitudes y en el CSV (para invitar a actividades del grupo) |
 | Alias, nombre y foto de Builder Center | Mostrar el progreso | Nombre sí. Foto solo si el estudiante lo permite |
 | Badges ganadas | Contar hacia 7 / 14 / 21 | Sí (ya son públicas en el perfil de Builder Center) |
 | Check-ins diarios (visita, lectura, like…) | Calcular rachas | **Solo si el estudiante marca "dejar que mi líder vea mis rachas"** |
 | Hora, zona horaria, idioma, frecuencia | Mandar el correo a tiempo | No |
+| Si comprobó que el perfil es suyo (código en la bio) | Que nadie se inscriba con el perfil de otra persona | Sí, como "Perfil verificado" |
+| Historial del panel (quién aceptó, quitó o felicitó) | Que los co-líderes sepan quién hizo qué | Sí; se borra solo a los 90 días |
 
 Los check-ins caducan solos a los 400 días (TTL de DynamoDB). Un registro que nunca se confirma se
-borra a los 3 días.
+borra a los 3 días. Una solicitud que el líder no responde se borra a los 14 días (y se le avisa). Quien se
+da de baja sale del panel del líder enseguida y sus datos se borran a los 30 días. Si el líder rechaza una
+solicitud o saca a alguien del grupo, se le avisa por correo y sus datos se borran en ese momento.
 
 ## Lo que el estudiante controla
 
 - **Darse de baja en un clic** desde cualquier correo (incluye el botón nativo de Gmail y Yahoo).
 - **Pausar** sin perder el progreso.
-- **Borrar todos sus datos** desde su panel. Es inmediato y no se puede deshacer.
+- **Borrar todos sus datos** desde su panel. Para que un correo reenviado no baste, se confirma con un
+  enlace que llega al correo y dura 24 horas. Después es inmediato y no se puede deshacer.
 - Cambiar en cualquier momento si comparte rachas y foto.
 
 ## Lo que no se hace
 
 - No se piden contraseñas de nadie. El acceso es por enlaces firmados que caducan.
-- No se lee nada privado de Builder Center: solo la API pública que muestra badges ganadas.
+- No se lee nada privado de Builder Center: solo el perfil público (nombre, foto, badges ganadas y la bio, donde se busca el código de verificación).
 - No hay analítica, píxeles de rastreo ni conteo de aperturas en los correos.
+- Las páginas no cargan nada de terceros (ni fuentes de Google): solo las fotos de perfil, desde Builder Center.
+- Este coach lo hace el grupo. No es un producto oficial de AWS.
 - No se comparten datos entre grupos ni con quien mantiene este repositorio.
 
 ## La extensión de Chrome (opcional)

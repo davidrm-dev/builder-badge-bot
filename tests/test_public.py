@@ -1,0 +1,356 @@
+"""Lo que hace falta para abrirlo al público: el enlace de invitación de punta a punta, la verificación del
+perfil, la confirmación con botón, las salidas del grupo, los frenos del panel y la privacidad."""
+
+import io
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from conftest import event
+from test_edges import _leader_cookie
+from test_join_modes import _code, _confirm, _join, _mails
+
+
+def _post(path, cookie, csrf, fetch=True, **form):
+    from mailbot import web
+
+    headers = {"x-bbb": "1"} if fetch else {}
+    return web.handler(event("POST", path, form={**form, "csrf": csrf}, cookies=[cookie], headers=headers), None)
+
+
+def _leader():
+    from mailbot import tokens
+
+    cookie, _ = _leader_cookie()
+    return cookie, tokens.csrf(cookie.split("=", 1)[1])
+
+
+@pytest.fixture
+def box(outbox):
+    return outbox
+
+
+def _awaiting(box, email, alias, code):
+    """Pide entrada con el enlace y confirma el correo: queda esperando al líder."""
+    from mailbot import web
+
+    assert _join(code, email, alias)["statusCode"] == 200
+    _confirm(box)
+    return web.store().get(web.store().sid_for_email(email))
+
+
+# --------------------------------------------------------------------------- enlace de invitación
+def test_invite_link_end_to_end(aws, fake_api, box, mode):
+    """Con el enlace se entra; si el líder lo cambia, quien abre el viejo sabe que cambió."""
+    from mailbot import web
+
+    mode("approval")
+    cookie, csrf = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    url = board.split('id="invite_url" readonly value="')[1].split('"')[0]
+    assert re.fullmatch(r"https://coach\.example/\?i=[a-z2-9]{12}", url), url  # sin - ni _: WhatsApp no lo corta
+    code = url.split("=", 1)[1]
+
+    # quien lo copia de un chat a veces arrastra un punto o mayúsculas
+    for variant in (code, code.upper(), code + ".", f" {code} "):
+        assert web.handler(event("GET", "/", query=f"i={variant}"), None)["statusCode"] == 200, variant
+    assert "no es válido" in web.handler(event("GET", "/", query="i=noesdeaqui1"), None)["body"]
+
+    # alguien abre el formulario, se inscribe y confirma antes del cambio: sigue normal
+    assert _join(code, "ana@uni.edu", "anap")["statusCode"] == 200
+    page = web.handler(event("GET", "/", query=f"i={code}"), None)  # otro abre el formulario...
+    assert 'name="i"' in page["body"]
+
+    resp = _post("/leader/invite/new", cookie, csrf)
+    data = json.loads(resp["body"])
+    assert data["ok"] and data["prev"] == code and data["url"] != url and "<svg" in data["qr"]
+
+    # ...y lo envía después del cambio: se le dice que el enlace cambió, no un error genérico
+    late = _join(code, "beto@uni.edu", "betor")
+    assert late["statusCode"] == 403 and "ya no sirve" in late["body"] and "David lo cambió" in late["body"]
+    opened = web.handler(event("GET", "/", query=f"i={code}"), None)
+    assert opened["statusCode"] == 403 and "ya no sirve" in opened["body"]
+    # Ana ya había pedido entrar: su confirmación sigue sirviendo
+    assert _confirm(box, follow=True)["statusCode"] == 200
+    assert web.store().get(web.store().sid_for_email("ana@uni.edu")).status == "awaiting"
+
+    # deshacer vuelve al enlace anterior y el nuevo deja de servir
+    new = data["url"].split("=", 1)[1]
+    undo = json.loads(_post("/leader/invite/undo", cookie, csrf, prev=code)["body"])
+    assert undo["ok"] and undo["url"].endswith(code)
+    assert web.handler(event("GET", "/", query=f"i={code}"), None)["statusCode"] == 200
+    assert "ya no sirve" in web.handler(event("GET", "/", query=f"i={new}"), None)["body"]
+
+
+def test_invite_qr_encodes_exactly_the_link(aws, fake_api, box, mode):
+    zxingcpp = pytest.importorskip("zxingcpp")
+    from PIL import Image
+
+    from mailbot import web
+
+    mode("approval")
+    cookie, _ = _leader()
+    resp = web.handler(event("GET", "/leader/qr.png", cookies=[cookie]), None)
+    assert resp["statusCode"] == 200 and resp["isBase64Encoded"] and resp["headers"]["content-type"] == "image/png"
+    import base64
+
+    img = Image.open(io.BytesIO(base64.b64decode(resp["body"])))
+    found = zxingcpp.read_barcodes(img)
+    assert [r.text for r in found] == [f"https://coach.example/?i={_code()}"]
+    # sin sesión no hay QR
+    assert web.handler(event("GET", "/leader/qr.png"), None)["statusCode"] == 303
+
+
+def test_leader_can_change_who_joins_from_the_panel(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("approval")
+    cookie, csrf = _leader()
+    assert web.handler(event("GET", "/"), None)["statusCode"] == 403
+    data = json.loads(_post("/leader/mode", cookie, csrf, mode="open")["body"])
+    assert data["ok"] and data["url"] == "https://coach.example/"
+    assert web.handler(event("GET", "/"), None)["statusCode"] == 200  # abierto: sin código
+    assert json.loads(_post("/leader/mode", cookie, csrf, mode="cualquiera")["body"])["ok"] is False
+    _post("/leader/mode", cookie, csrf, mode="invite")
+    assert web.handler(event("GET", "/"), None)["statusCode"] == 403
+
+
+# --------------------------------------------------------------------------- confirmar y verificar
+def test_opening_the_confirmation_link_does_not_confirm(aws, fake_api, box, mode):
+    """Los filtros de correo abren los enlaces solos: confirmar exige tocar el botón."""
+    from mailbot import web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    html = _mails(box, "confirm")[-1].read_text(encoding="utf-8")
+    token = re.search(r'/c\?t=([^"&]+)', html).group(1)
+    page = web.handler(event("GET", "/c", query=f"t={token}"), None)
+    assert page["statusCode"] == 200 and 'action="/c"' in page["body"] and "Confirmar mi correo" in page["body"]
+    assert web.store().get(web.store().sid_for_email("ana@uni.edu")).status == "pending"
+    assert web.handler(event("POST", "/c", form={"t": token}), None)["statusCode"] == 303
+    assert web.store().get(web.store().sid_for_email("ana@uni.edu")).status == "active"
+
+
+def test_profile_verification_with_a_code_in_the_bio(aws, fake_api, box, mode, monkeypatch):
+    from badgecore import builder_api as api
+    from mailbot import tokens, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    t = tokens.make("me", st.sid)
+    page = web.handler(event("GET", "/me", query=f"t={t}"), None)["body"]
+    code = re.search(r'class="code">(coach-[a-z2-9]{5})<', page).group(1)
+
+    bio = {"text": "Estudiante de sistemas"}
+    real = api.get_profile
+
+    def with_bio(alias):
+        p = real(alias)
+        return api.Profile(**{**p.__dict__, "bio": bio["text"]})
+
+    monkeypatch.setattr(api, "get_profile", with_bio)
+    resp = web.handler(event("POST", "/me/verify", form={"t": t}), None)
+    assert resp["headers"]["location"].endswith("&v=no") and not web.store().get(st.sid).verified
+    bio["text"] = f"Estudiante de sistemas · {code.upper()}"  # mayúsculas o al final, da igual
+    resp = web.handler(event("POST", "/me/verify", form={"t": t}), None)
+    assert resp["headers"]["location"].endswith("&v=ok")
+    st = web.store().get(st.sid)
+    assert st.verified and not st.verify_code
+    page = web.handler(event("GET", "/me", query=f"t={t}&v=ok"), None)["body"]
+    assert "comprobamos que @anap es tuyo" in page and 'class="code"' not in page
+
+
+def test_builder_api_reads_bio_and_headline(monkeypatch):
+    from badgecore import builder_api as api
+
+    body = {"profile": {"basicInfo": {"alias": "anap", "builderProfileId": "bp1", "name": "Ana", "bio": "hola coach-ab234",
+                                      "headline": "Cloud"}}}
+    monkeypatch.setattr(api, "_call", lambda *a, **k: (200, body))
+    p = api.get_profile("anap")
+    assert p.bio == "hola coach-ab234" and p.headline == "Cloud"
+
+
+# --------------------------------------------------------------------------- panel: aceptar, rechazar, quitar
+def test_reject_tells_the_student_and_deletes_everything(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("approval")
+    st = _awaiting(box, "ana@uni.edu", "anap", _code())
+    cookie, csrf = _leader()
+    resp = _post("/leader/reject", cookie, csrf, sid=st.sid)
+    assert json.loads(resp["body"])["ok"]
+    assert web.store().get(st.sid) is None and web.store().sid_for_email("ana@uni.edu") is None
+    mail = _mails(box, "rejected")[-1].read_text(encoding="utf-8")
+    assert "no aceptó tu solicitud" in mail and "/me?t=" not in mail
+    hist = web.store().history()
+    assert hist[0]["action"] == "reject" and hist[0]["who"] == "lider@tugrupo.org"
+
+
+def test_leader_removes_an_active_student(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    cookie, csrf = _leader()
+    assert json.loads(_post("/leader/remove", cookie, csrf, sid=sid)["body"])["ok"]
+    assert web.store().get(sid) is None
+    assert "te sacó del coach" in _mails(box, "removed")[-1].read_text(encoding="utf-8")
+    assert json.loads(_post("/leader/remove", cookie, csrf, sid=sid)["body"])["ok"] is False  # ya no está
+
+
+def test_requests_do_not_take_seats_but_approving_respects_the_cap(aws, fake_api, box, mode, tmp_path, monkeypatch):
+    from mailbot import config, web
+
+    mode("approval")
+    cfg = json.loads(Path(config.os.environ["GROUP_CONFIG"]).read_text(encoding="utf-8"))
+    path = tmp_path / "cupo.json"
+    path.write_text(json.dumps({**cfg, "max_students": 1}), encoding="utf-8")
+    monkeypatch.setenv("GROUP_CONFIG", str(path))
+    config.base.cache_clear()
+    code = _code()
+    a = _awaiting(box, "ana@uni.edu", "anap", code)
+    b = _awaiting(box, "beto@uni.edu", "betor", code)  # pedir entrada no ocupa puesto
+    cookie, csrf = _leader()
+    resp = json.loads(_post("/leader/approve", cookie, csrf, all="1")["body"])
+    assert resp["ok"] is False and resp["n"] == 1 and "cupo" in resp["error"]
+    assert sorted(web.store().get(x.sid).status for x in (a, b)) == ["active", "awaiting"]
+    config.base.cache_clear()
+
+
+def test_unsubscribed_students_leave_the_panel_and_are_purged(aws, fake_api, box, mode):
+    from mailbot import scheduler, tokens, web
+    from mailbot.store import Store
+
+    mode("approval")
+    code = _code()
+    st = _awaiting(box, "ana@uni.edu", "anap", code)
+    cookie, csrf = _leader()
+    _post("/leader/approve", cookie, csrf, sid=st.sid)
+    web.handler(event("POST", "/u", query=f"t={tokens.make('unsub', st.sid)}"), None)
+    assert "30 días" in web.handler(event("POST", "/u", query=f"t={tokens.make('unsub', st.sid)}"), None)["body"]
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    assert f'data-id="{st.sid}"' not in board  # se dio de baja: ya no está en la lista
+    late = _awaiting(box, "beto@uni.edu", "betor", code)  # una solicitud que nadie mira
+
+    s = Store()
+    now = datetime.now(UTC).replace(hour=3)
+    assert scheduler.purge(s, s.students(), web.cfg(), now) == 0  # todavía no vencen
+    old = (now - timedelta(days=31)).isoformat(timespec="seconds")
+    s.update(st.sid, status_at=old)
+    s.update(late.sid, status_at=old)
+    assert scheduler.purge(s, s.students(), web.cfg(), now) == 2
+    assert s.get(st.sid) is None and s.get(late.sid) is None
+    assert "venció" in _mails(box, "expired")[-1].read_text(encoding="utf-8")
+
+
+def test_actions_answer_json_for_the_panel_and_redirect_without_js(aws, fake_api, box, mode):
+    mode("approval")
+    cookie, csrf = _leader()
+    j = _post("/leader/phrases", cookie, csrf, phrases="Una\nDos")
+    assert j["headers"]["content-type"] == "application/json" and json.loads(j["body"])["phrases"] == ["Una", "Dos"]
+    plain = _post("/leader/phrases", cookie, csrf, fetch=False, phrases="Una")
+    assert plain["statusCode"] == 303
+    bad = _post("/leader/phrases", cookie, "x", phrases="hackeado")
+    assert bad["statusCode"] == 403 and json.loads(bad["body"])["ok"] is False
+
+
+def test_incentives_can_be_edited(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("approval")
+    cookie, csrf = _leader()
+    inc = json.loads(_post("/leader/incentive", cookie, csrf, title="Racha", min_badges="0", min_visit_streak="30",
+                           reward="Camiseta", until="")["body"])["incentive"]
+    edited = json.loads(_post("/leader/incentive", cookie, csrf, id=inc["id"], title="Racha de 30", min_badges="5",
+                              min_visit_streak="30", reward="Camiseta", until="2027-01-31")["body"])["incentive"]
+    incs = web.cfg()["incentives"]
+    assert edited["id"] == inc["id"] and [i["title"] for i in incs].count("Racha de 30") == 1
+    assert next(i for i in incs if i["id"] == inc["id"])["until"] == "2027-01-31"
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    assert "Racha de 30" in board and "data-tpl=" in board  # las ideas para empezar
+
+
+def test_dashboard_shows_stages_dialogs_and_no_native_confirm(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    cookie, _ = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    assert "Cuántos van en cada tramo" in board and "Todavía sin premio" in board and "0 a 6 badges" in board
+    assert "1 persona" in board and "Completaron las 21" in board
+    for dlg in ("dlg-inc", "dlg-phr", "dlg-hist", "dlg-ask"):
+        assert f'id="{dlg}"' in board
+    assert "confirm(" not in board  # nada de ventanas nativas del navegador
+    assert '<div class="qr"' in board and "<svg" in board
+
+
+# --------------------------------------------------------------------------- frenos y privacidad
+def test_leader_login_link_is_rate_limited(aws, fake_api, box):
+    from mailbot import web
+
+    for _ in range(3):
+        web.handler(event("POST", "/leader/login", form={"email": "lider@tugrupo.org"}), None)
+    assert len(_mails(box, "leader")) == 1
+
+
+def test_csv_neutralizes_formulas(aws, fake_api, box, mode):
+    from mailbot import leader, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    web.store().update(sid, name='=HYPERLINK("http://x","clic")')
+    out = leader.export_csv(web.store().students())
+    assert "'=HYPERLINK" in out and "\n=HYPERLINK" not in out
+
+
+def test_privacy_page_and_no_third_parties(aws, fake_api, box, mode):
+    from mailbot import web
+
+    mode("open")
+    page = web.handler(event("GET", "/privacidad", query="lang=es"), None)
+    assert page["statusCode"] == 200 and "Cómo usamos tus datos" in page["body"] and "30 días" in page["body"]
+    join = web.handler(event("GET", "/"), None)
+    csp = join["headers"]["content-security-policy"]
+    assert "googleapis" not in join["body"] and "googleapis" not in csp and "connect-src 'self'" in csp
+    assert "no es un producto oficial de AWS" in join["body"].lower() or "No es un producto oficial" in join["body"]
+    assert "tu correo" in join["body"] and "co-lideran" in join["body"]  # dice que el líder ve su correo
+
+
+def test_delete_link_from_another_student_or_expired_does_nothing(aws, fake_api, box):
+    from mailbot import tokens, web
+
+    assert web.handler(event("GET", "/me/delete", query=f"t={tokens.make('me', 'x')}"), None)["statusCode"] == 400
+    assert web.handler(event("POST", "/me/delete/confirm", form={"t": "basura"}), None)["statusCode"] == 400
+
+
+def test_weekly_digest_mentions_waiting_requests():
+    from mailbot import emails
+
+    _, html, _ = emails.digest("es", {"group_name": "G"}, "https://x", active=3, new=1, risk=0, top=[], waiting=2)
+    assert "2 solicitudes esperan" in html and "#requests" in html
+
+
+def test_example_config_cannot_be_deployed():
+    import sys
+
+    from conftest import ROOT
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bbb
+
+    cfg = json.loads((ROOT / "group.config.example.json").read_text(encoding="utf-8"))
+    problems = bbb.validate(cfg)
+    assert any("valores del ejemplo" in p for p in problems), problems
+    mine = {**cfg, "group_name": "SBG UPTC", "leader_name": "David", "leader_emails": ["d@uptc.edu.co"],
+            "sender_email": "coach@sbg.uptc.edu.co", "sender_identity": "sbg.uptc.edu.co"}
+    assert bbb.validate(mine) == []

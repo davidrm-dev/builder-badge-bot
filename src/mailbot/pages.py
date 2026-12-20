@@ -39,7 +39,10 @@ def _shell(lang: str, title: str, inner: str, cfg: dict, head: str = "") -> str:
         leader = f'<a href="https://builder.aws.com/community/@{alias}" target="_blank" rel="noopener">{leader}</a>'
     top = (f'<div class="band" style="padding-block:18px"><div class="wrap top"><span>{r.esc(cfg["group_name"])}</span>'
            f'<span class="small">{leader}</span></div></div>')
-    return r.page(lang=lang, title=title, body=top + inner, head=head)
+    foot = (f'<footer class="band" style="padding-block:24px"><div class="wrap spread">'
+            f'<span>{r.esc(t(lang, "not_official"))}</span>'
+            f'<a href="/privacidad?lang={lang}">{r.esc(t(lang, "privacy_link"))}</a></div></footer>')
+    return r.page(lang=lang, title=title, body=top + inner + foot, head=head)
 
 
 def message(lang: str, cfg: dict, title: str, body: str, extra: str = "") -> str:
@@ -67,7 +70,7 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
 <section>
   <h1>{r.esc(t(lang, "join_title"))}</h1>
   <p class="lead">{r.esc(t(lang, "join_lead"))}</p>
-  {r.web_tiles(9)}
+  {r.web_tiles(9, decorative=True)}
   <p class="small muted">{r.esc(t(lang, "me_autocount"))}</p>
 </section>
 <form method="post" action="/join" class="card" novalidate>
@@ -91,7 +94,8 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
   <label class="check"><input type="checkbox" id="share_progress" name="share_progress" value="1"{" checked" if v.get("share_progress") else ""}> {r.esc(t(lang, "f_progress"))}</label>
   {_photo_box(lang, want_photo)}
   <div style="position:absolute;left:-9999px" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
-  <p class="small muted">{r.esc(t(lang, "privacy", leader=cfg["leader_name"]))}</p>
+  <p class="small muted">{r.esc(t(lang, "privacy", leader=cfg["leader_name"]))}
+  <a href="/privacidad?lang={lang}" target="_blank">{r.esc(t(lang, "privacy_link"))}</a></p>
   <button type="submit" style="width:100%">{r.esc(t(lang, "join_btn"))}</button>
 </form>
 </div></main>
@@ -146,7 +150,10 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <div class="big">{v.count}<small>{r.esc(t(lang, "of_goal"))}</small></div>
   {r.web_tiles(min(v.count, cat.GOAL))}
   <p class="lead" style="margin:0">{r.esc(ms)}</p>
+  <p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "rewards_note", date=short_date(cat.REWARDS_AS_OF, lang) + " " + str(cat.REWARDS_AS_OF.year)))}
+  <a href="{r.esc(cat.LINKS["rewards"])}" target="_blank" rel="noopener">{r.esc(t(lang, "rewards_link"))}</a></p>
 </div></section>
+{"" if st.verified else verify_card(st, token)}
 <section class="band" style="padding-top:0"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <div>
     <h2 style="margin-top:0">{r.esc(t(lang, "today"))}</h2>
@@ -174,21 +181,66 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <button>{r.esc(t(lang, "save"))}</button>
   </form>
   <div>
-    <h2 style="margin-top:0">{r.esc(t(lang, "me_ext"))}</h2>
+    <details><summary>{r.esc(t(lang, "me_ext_show"))}</summary>
     <p class="small muted">{r.esc(t(lang, "me_ext_hint"))}</p>
     <label for="ext_url">URL</label><input id="ext_url" readonly value="{r.esc(base)}" onclick="this.select()">
     <label for="ext">Token</label><input id="ext" readonly value="{r.esc(ext_token)}" onclick="this.select()">
     <form method="post" action="/me/ext" style="margin-top:10px">{hidden}<button class="ghost">{r.esc(t(lang, "me_ext_new"))}</button></form>
+    </details>
     <div class="row" style="margin-top:28px">
       <form method="post" action="/me/sync">{hidden}<button class="ghost">{r.esc(t(lang, "me_sync"))}</button></form>
       <form method="post" action="/me/pause">{hidden}<button class="ghost">{r.esc(t(lang, "me_resume" if paused else "me_pause"))}</button></form>
-      <form method="post" action="/me/delete" onsubmit="return confirm({r.esc(repr(t(lang, "me_delete_q")))})">{hidden}<button class="danger">{r.esc(t(lang, "me_delete"))}</button></form>
+      <form method="post" action="/me/delete">{hidden}<button class="danger">{r.esc(t(lang, "me_delete"))}</button></form>
     </div>
     <p class="small muted" style="margin-top:24px">{r.esc(t(lang, "me_autocount"))}</p>
   </div>
 </div></section>
 </main>{PHOTO_JS}"""
     return _shell(lang, t(lang, "me_title"), inner, cfg)
+
+
+def verify_card(st: Student, token: str, cfg: dict | None = None) -> str:
+    """Paso para comprobar que el perfil de Builder Center es de quien se inscribió."""
+    lang = norm(st.lang)
+    leader = (cfg or {}).get("leader_name") or t(lang, "l_title")
+    return f"""<section class="band" style="padding-top:0"><div class="wrap"><div class="card" id="verify">
+  <h2 style="margin-top:0">{r.esc(t(lang, "verify_title"))}</h2>
+  <p>{r.esc(t(lang, "verify_body"))}</p>
+  <p><span class="code">{r.esc(st.verify_code)}</span></p>
+  <p class="small muted">{r.esc(t(lang, "verify_why", leader=leader))}</p>
+  <div class="row"><form method="post" action="/me/verify"><input type="hidden" name="t" value="{r.esc(token)}">
+  <button>{r.esc(t(lang, "verify_btn"))}</button></form>
+  <a class="btn ghost" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">{r.esc(t(lang, "verify_edit"))}</a></div>
+</div></div></section>"""
+
+
+def awaiting(st: Student, cfg: dict, token: str, notice: str | None = None) -> str:
+    lang = norm(st.lang)
+    note = f'<p class="notice" role="status">{r.esc(notice)}</p>' if notice else ""
+    inner = (f'<main class="band"><div class="narrow">{note}<h1>{r.esc(t(lang, "awaiting"))}</h1>'
+             f'<p class="lead">{r.esc(t(lang, "awaiting_body", leader=cfg["leader_name"]))}</p></div></main>'
+             + ("" if st.verified else verify_card(st, token, cfg)))
+    return _shell(lang, t(lang, "awaiting"), inner, cfg)
+
+
+def confirm_page(lang: str, cfg: dict, token: str) -> str:
+    extra = (f'<form method="post" action="/c"><input type="hidden" name="t" value="{r.esc(token)}">'
+             f'<button>{r.esc(t(lang, "confirm_page_btn"))}</button></form>')
+    return message(lang, cfg, t(lang, "confirm_page"), t(lang, "confirm_page_body"), extra)
+
+
+def delete_page(lang: str, cfg: dict, token: str) -> str:
+    extra = (f'<form method="post" action="/me/delete/confirm"><input type="hidden" name="t" value="{r.esc(token)}">'
+             f'<button class="danger">{r.esc(t(lang, "delete_page_btn"))}</button></form>')
+    return message(lang, cfg, t(lang, "delete_page"), t(lang, "delete_page_body"), extra)
+
+
+def privacy(lang: str, cfg: dict) -> str:
+    lang = norm(lang)
+    kw = {"leader": cfg["leader_name"], "group": cfg["group_name"]}
+    paras = "".join(f"<p>{r.esc(t(lang, f'priv_{i}', **kw))}</p>" for i in range(1, 7))
+    inner = f'<main class="band"><div class="narrow"><h1>{r.esc(t(lang, "priv_title"))}</h1>{paras}</div></main>'
+    return _shell(lang, t(lang, "priv_title"), inner, cfg)
 
 
 def unsubscribe(lang: str, cfg: dict, token: str) -> str:

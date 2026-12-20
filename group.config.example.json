@@ -1,11 +1,13 @@
 {
-  "group_slug": "uptc",
-  "group_name": "AWS Student Builder Group UPTC",
-  "leader_name": "David",
+  "group_slug": "migrupo",
+  "group_name": "AWS Student Builder Group Tu Universidad",
+  "leader_name": "Tu nombre",
   "leader_alias": "",
-  "leader_emails": ["lider@tugrupo.org"],
+  "leader_emails": [
+    "lider@tugrupo.org"
+  ],
   "sender_email": "coach@tugrupo.org",
-  "sender_name": "Coach de badges · SBG UPTC",
+  "sender_name": "Coach de badges · SBG Tu Universidad",
   "sender_identity": "tugrupo.org",
   "region": "us-east-1",
   "default_language": "es",
@@ -22,7 +24,13 @@
     "Si hoy no te dio el tiempo para leer, al menos entra. La visita también cuenta."
   ],
   "incentives": [
-    {"id": "primeros-7", "title": "Primeros en llegar a 7", "min_badges": 7, "min_visit_streak": 0,
-     "reward": "Sticker del grupo y mención en la próxima reunión", "until": null}
+    {
+      "id": "primeros-7",
+      "title": "Primeros en llegar a 7",
+      "min_badges": 7,
+      "min_visit_streak": 0,
+      "reward": "Sticker del grupo y mención en la próxima reunión",
+      "until": null
+    }
   ]
 }

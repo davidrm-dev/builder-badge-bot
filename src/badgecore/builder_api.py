@@ -36,6 +36,8 @@ class Profile:
     avatar: str | None = None
     country: str | None = None
     in_student_group: bool = False
+    bio: str = ""
+    headline: str = ""
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,8 @@ def get_profile(raw_alias: str) -> Profile:
         avatar=basic.get("avatar") or None,
         country=((prof.get("location") or {}).get("displayLocation") or {}).get("countryRegion"),
         in_student_group=any(p.get("programName") == "CLOUD_CLUB" for p in programs),
+        bio=basic.get("bio") or "",
+        headline=basic.get("headline") or "",
     )
 
 
