@@ -250,9 +250,14 @@ def cmd_deploy(args) -> None:
     try:
         aws_json("ssm", "get-parameter", "--name", param, region=region)
         print(f"✓ Llave de firma ya existe ({param})")
-    except RuntimeError:
-        sh(["aws", "ssm", "put-parameter", "--name", param, "--type", "SecureString",
-            "--value", secrets.token_urlsafe(48), "--region", region])
+    except RuntimeError as err:
+        if "ParameterNotFound" not in str(err):  # sin permiso u otro error: no seguir a ciegas
+            raise SystemExit(f"✗ No pude leer {param} en SSM:\n  {err}\n"
+                             "  → a tu usuario IAM le faltan permisos (ver docs/deploy-policy.json)") from None
+        made = sh(["aws", "ssm", "put-parameter", "--name", param, "--type", "SecureString",
+                   "--value", secrets.token_urlsafe(48), "--region", region], check=False)
+        if made.returncode != 0:
+            raise SystemExit(f"✗ No pude crear la llave de firma: {made.stderr.strip()}")
         print(f"✓ Creé la llave de firma en SSM ({param})")
     # La config viaja con el código (sin secretos: solo nombres, correos de líder y frases)
     public = {k: v for k, v in cfg.items() if k not in ("region", "sender_identity")}
@@ -282,6 +287,12 @@ def cmd_deploy(args) -> None:
     print("  Siguiente: python scripts/bbb.py identity   (registros DNS del remitente)")
 
 
+def invite_code(n: int = 12) -> str:
+    """Igual que mailbot.store.new_code: minúsculas y números sin confusos, nada que WhatsApp corte."""
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(n))
+
+
 def invite_url(cfg: dict, signup_url: str, renew: bool = False) -> str:
     """Crea (o renueva) el código de invitación en la tabla y devuelve el enlace para el grupo."""
     base = signup_url.rstrip("/")
@@ -291,7 +302,7 @@ def invite_url(cfg: dict, signup_url: str, renew: bool = False) -> str:
     item = aws_json("dynamodb", "update-item", "--table-name", stack_name(cfg),
                     "--key", json.dumps({"pk": {"S": "GROUP"}, "sk": {"S": "SETTINGS"}}),
                     "--update-expression", expr,
-                    "--expression-attribute-values", json.dumps({":c": {"S": secrets.token_urlsafe(9)}}),
+                    "--expression-attribute-values", json.dumps({":c": {"S": invite_code()}}),
                     "--return-values", "ALL_NEW", region=cfg["region"])
     return f"{base}/?i={item['Attributes']['invite_code']['S']}"
 

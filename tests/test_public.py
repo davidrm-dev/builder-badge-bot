@@ -354,3 +354,18 @@ def test_example_config_cannot_be_deployed():
     mine = {**cfg, "group_name": "SBG UPTC", "leader_name": "David", "leader_emails": ["d@uptc.edu.co"],
             "sender_email": "coach@sbg.uptc.edu.co", "sender_identity": "sbg.uptc.edu.co"}
     assert bbb.validate(mine) == []
+
+
+def test_cli_invite_codes_match_the_app():
+    """El código que crea bbb.py al desplegar sigue las mismas reglas que el del panel."""
+    import sys
+
+    from conftest import ROOT
+
+    from mailbot.store import CODE_ALPHABET
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bbb
+
+    code = bbb.invite_code()
+    assert len(code) == 12 and set(code) <= set(CODE_ALPHABET)
