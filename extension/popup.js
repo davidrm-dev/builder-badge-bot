@@ -8,7 +8,7 @@ function cutoffText() {
 }
 
 async function render() {
-  const { url, token, last } = await chrome.storage.local.get(['url', 'token', 'last']);
+  const { url, token, last, aws } = await chrome.storage.local.get(['url', 'token', 'last', 'aws']);
   $('setup').hidden = !!(url && token);
   $('status').hidden = !(url && token);
   if (!(url && token)) return;
@@ -16,6 +16,13 @@ async function render() {
   // Pasadas las 21 de los premios, se muestran aparte (hay más badges que esas 21).
   if (last?.count > 21) $('of').textContent = `badges: las 21 de los premios y ${last.count - 21} más`;
   $('cutoff').textContent = cutoffText();
+  if (aws && (aws.visit || aws.like)) {
+    const parts = [];
+    if (aws.visit) parts.push(`${aws.visit.count} días de visitas`);
+    if (aws.like) parts.push(`${aws.like.count} de likes`);
+    $('aws').textContent = `Tu racha en AWS: ${parts.join(' y ')}.`;
+    $('aws').hidden = false;
+  }
   const today = last?.today || {};
   $('today').replaceChildren(...Object.keys(LABELS).filter((k) => k in today || !last).map((k) => {
     const li = document.createElement('li');

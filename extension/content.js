@@ -17,6 +17,15 @@
 
   const send = (task) => chrome.runtime.sendMessage({ type: 'checkin', task });
 
+  // Racha real de AWS: progress.js (en la página) la lee de tu perfil cuando se lo pedimos, una vez al día.
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.bbb !== 'progress') return;
+    chrome.runtime.sendMessage({ type: 'sync', streaks: e.data.streaks });
+  });
+  chrome.runtime.sendMessage({ type: 'need-sync' }).then((need) => {
+    if (need) window.postMessage({ bbb: 'want-progress' }, location.origin);
+  }).catch(() => {});
+
   // Builder Center es una SPA: esperamos a que pinte la cabecera. Ante la duda no marcamos nada,
   // porque una visita marcada que AWS no contó le haría creer al estudiante que su racha está a salvo.
   let tries = 0;

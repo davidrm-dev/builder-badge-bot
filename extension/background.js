@@ -22,7 +22,28 @@ async function checkin(task) {
   return data;
 }
 
+// La racha real de AWS se manda como mucho una vez al día y solo si la extensión está conectada.
+async function needSync() {
+  const { url, token, syncedDay } = await chrome.storage.local.get(['url', 'token', 'syncedDay']);
+  return !!(url && token) && syncedDay !== utcDay();
+}
+
+async function syncStreaks(streaks) {
+  const { url, token } = await chrome.storage.local.get(['url', 'token']);
+  if (!url || !token || !streaks) return { ok: false };
+  const res = await fetch(`${url.replace(/\/$/, '')}/api/checkin`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ task: 'sync', streaks }),
+  });
+  const data = await res.json().catch(() => ({ ok: false }));
+  if (data.ok) await chrome.storage.local.set({ syncedDay: utcDay(), last: data, aws: streaks });
+  return data;
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg.type === 'checkin') { checkin(msg.task).then(reply); return true; }
+  if (msg.type === 'need-sync') { needSync().then(reply); return true; }
+  if (msg.type === 'sync') { syncStreaks(msg.streaks).then(reply); return true; }
   return false;
 });

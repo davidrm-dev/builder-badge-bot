@@ -67,6 +67,37 @@ def _confirm_streak_days(store: Store, st: Student, metric: str, target: int, ep
     return True
 
 
+def apply_aws_progress(store: Store, st: Student, streaks: dict, today: date | None = None) -> bool:
+    """La extensión lee en Builder Center el avance de la persona en sus badges de racha (por ejemplo, 81 de 90 días
+    de visitas). Ese número es su racha real en AWS: los días que falten en el coach quedan marcados con source="aws"."""
+    today = today or sk.utc_today()
+    have = store.checkins(st.sid)
+    before, newest, changed = st.last_checkin, None, False
+    for metric in ("visit", "like"):
+        item = streaks.get(metric) if isinstance(streaks.get(metric), dict) else None
+        if not item:
+            continue
+        try:
+            count, day = int(item.get("count")), date.fromisoformat(str(item.get("day")))
+        except (TypeError, ValueError):
+            continue
+        # Una cuenta vieja (de hace más de un día) ya no dice nada de la racha de hoy.
+        if not 0 < count <= 400 or not today - timedelta(days=1) <= day <= today:
+            continue
+        days = have.get(metric, set())
+        for i in range(count - 1, -1, -1):
+            d = day - timedelta(days=i)
+            if d not in days and store.add_checkin(st.sid, d, metric, source="aws"):
+                changed = True
+        newest = max(filter(None, [newest, day.isoformat()]))
+    if changed:
+        latest = max(filter(None, [before, newest]))
+        store.update(st.sid, last_checkin=latest)
+        st.last_checkin = latest
+        refresh_streak_cache(store, st)
+    return changed
+
+
 def refresh_profile(store: Store, st: Student) -> None:
     """Actualiza nombre y foto desde Builder Center (pueden cambiar con el tiempo)."""
     try:

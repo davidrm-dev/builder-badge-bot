@@ -22,7 +22,7 @@ from badgecore import streaks as sk
 from . import config, emails, leader, mailer, pages, progress, tokens
 from .i18n import LANGS, norm, t
 from .store import MAX_WAITING, Store
-from .sync import refresh_streak_cache, sync_badges
+from .sync import apply_aws_progress, refresh_streak_cache, sync_badges
 
 log = logging.getLogger("mailbot.web")
 log.setLevel(logging.INFO)
@@ -462,6 +462,11 @@ def ext_checkin(req: Req) -> dict:
     except ValueError:
         body = {}
     task = body.get("task")
+    if task == "sync":  # la racha real que la extensión leyó del perfil de Builder Center
+        apply_aws_progress(store(), st, body.get("streaks") or {})
+        v = progress.for_student(store(), st)
+        return jsonr({"ok": True, "count": v.count, "today": dict(v.daily),
+                      "streaks": {s.metric: s.current for s in v.streaks if not s.weekly}})
     if task not in ("visit", "like", "read"):
         return jsonr({"ok": False, "error": "task"}, 400)
     added = store().add_checkin(st.sid, sk.utc_today(), task, source="ext")

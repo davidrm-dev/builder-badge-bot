@@ -517,3 +517,37 @@ def test_aws_streak_badge_confirms_the_days_in_the_coach(aws, fake_api, box, mod
     days = Store().checkins(st.sid)["visit"]
     assert len(days) == 7 and max(days) == yesterday.date()
     assert web.store().get(st.sid).streak_visit == 7
+
+
+def test_extension_sync_brings_the_real_aws_streak(aws, fake_api, box, mode):
+    """La extensión lee en Builder Center "81 de 90 días" y el coach queda con esa misma racha."""
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    auth = {"authorization": "Bearer " + tokens.make("ext", st.sid, v=1), "content-type": "application/json"}
+    today = sk.utc_today()
+
+    def sync(streaks):
+        return web.handler(event("POST", "/api/checkin", headers=auth,
+                                 body=json.dumps({"task": "sync", "streaks": streaks})), None)
+
+    resp = json.loads(sync({"visit": {"count": 81, "day": today.isoformat()},
+                            "like": {"count": 40, "day": (today - timedelta(days=1)).isoformat()}})["body"])
+    assert resp["ok"] and resp["streaks"]["visit"] == 81 and resp["streaks"]["like"] == 40
+    days = Store().checkins(st.sid)["visit"]
+    assert len(days) == 81 and min(days) == today - timedelta(days=80)
+    assert web.store().get(st.sid).last_checkin == today.isoformat()
+    # repetir no duplica, y una cuenta vieja o absurda no cambia nada
+    sync({"visit": {"count": 81, "day": today.isoformat()}})
+    sync({"visit": {"count": 500, "day": today.isoformat()}, "like": {"count": 9, "day": "2020-01-01"}})
+    assert len(Store().checkins(st.sid)["visit"]) == 81 and len(Store().checkins(st.sid)["like"]) == 40
+    bad = web.handler(event("POST", "/api/checkin", headers={"authorization": "Bearer roto"},
+                            body=json.dumps({"task": "sync", "streaks": {}})), None)
+    assert bad["statusCode"] == 401
