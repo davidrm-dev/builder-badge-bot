@@ -228,8 +228,14 @@ class Store:
         self.update(sid, last_checkin=day.isoformat())
         return True
 
-    def remove_checkin(self, sid: str, day: date, task: str) -> None:
-        self.table.delete_item(Key={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}"})
+    def remove_checkin(self, sid: str, day: date, task: str, source: str | None = None) -> bool:
+        """Borra el check-in de ese día. Con `source`, solo si lo puso esa fuente (por ejemplo "aws")."""
+        extra = {"ConditionExpression": Attr("source").eq(source)} if source else {}
+        try:
+            self.table.delete_item(Key={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}"}, **extra)
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            return False
+        return True
 
     def checkins(self, sid: str) -> dict[str, set[date]]:
         out: dict[str, set[date]] = {}

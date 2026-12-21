@@ -50,7 +50,9 @@ def sync_badges(store: Store, st: Student, now: datetime | None = None) -> tuple
 def _confirm_streak_days(store: Store, st: Student, metric: str, target: int, epoch: float | None,
                          now: datetime | None) -> bool:
     """Una badge de racha de AWS prueba que la persona cumplió los N días anteriores a la fecha en que la recibió.
-    Esos días quedan marcados en el coach (source="aws"), aunque no los haya marcado ella: así las dos rachas cuadran."""
+    Esos días quedan marcados en el coach (source="aws"), aunque no los haya marcado ella: así las dos rachas cuadran.
+    AWS a veces la entrega días tarde, así que puede marcar de más; la extensión lo corrige con la cuenta real
+    (`apply_aws_progress`)."""
     if not epoch:
         return False
     secs = float(epoch) / 1000 if float(epoch) > 1e11 else float(epoch)
@@ -89,6 +91,11 @@ def apply_aws_progress(store: Store, st: Student, streaks: dict, today: date | N
             d = day - timedelta(days=i)
             if d not in days and store.add_checkin(st.sid, d, metric, source="aws"):
                 changed = True
+        # AWS dice que la racha empezó ese día: el anterior no contó. Si el coach lo tenía marcado por una
+        # badge vieja (AWS a veces entrega una badge días después de ganarla), ese día no va.
+        gap = day - timedelta(days=count)
+        if gap in days and store.remove_checkin(st.sid, gap, metric, source="aws"):
+            changed = True
         newest = max(filter(None, [newest, day.isoformat()]))
     if changed:
         latest = max(filter(None, [before, newest]))

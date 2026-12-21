@@ -548,6 +548,16 @@ def test_extension_sync_brings_the_real_aws_streak(aws, fake_api, box, mode):
     sync({"visit": {"count": 81, "day": today.isoformat()}})
     sync({"visit": {"count": 500, "day": today.isoformat()}, "like": {"count": 9, "day": "2020-01-01"}})
     assert len(Store().checkins(st.sid)["visit"]) == 81 and len(Store().checkins(st.sid)["like"]) == 40
+    # una badge vieja había marcado días de una racha anterior, sin hueco: AWS dice 81, el coach no puede decir 90
+    for i in range(81, 90):
+        Store().add_checkin(st.sid, today - timedelta(days=i), "visit", source="aws")
+    resp = json.loads(sync({"visit": {"count": 81, "day": today.isoformat()}})["body"])
+    assert resp["streaks"]["visit"] == 81
+    assert today - timedelta(days=81) not in Store().checkins(st.sid)["visit"]
+    # lo que la persona marcó ella misma no se borra
+    Store().add_checkin(st.sid, today - timedelta(days=81), "visit", source="ext")
+    sync({"visit": {"count": 81, "day": today.isoformat()}})
+    assert today - timedelta(days=81) in Store().checkins(st.sid)["visit"]
     bad = web.handler(event("POST", "/api/checkin", headers={"authorization": "Bearer roto"},
                             body=json.dumps({"task": "sync", "streaks": {}})), None)
     assert bad["statusCode"] == 401
