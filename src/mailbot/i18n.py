@@ -23,6 +23,7 @@ S: dict[str, dict[str, str]] = {
         "hello": "Hola, {first}.",
         "of_goal": "de 21 badges",
         "next_ms": "Te faltan {missing} para {reward}.",
+        "next_ms_1": "Te falta 1 para {reward}.",
         "all_done": "Tienes las 21. Reclama tu voucher en Student Rewards antes de que se te olvide.",
         "today": "Lo de hoy",
         "cutoff": "Tu día cierra a las {time}, hora tuya. AWS cuenta las rachas en UTC, así que lo que hagas después ya cuenta para mañana.",
@@ -160,6 +161,7 @@ S: dict[str, dict[str, str]] = {
         "hello": "Hi {first},",
         "of_goal": "of 21 badges",
         "next_ms": "{missing} to go for {reward}.",
+        "next_ms_1": "1 to go for {reward}.",
         "all_done": "You have all 21. Claim your voucher in Student Rewards before you forget.",
         "today": "Today",
         "cutoff": "Your day closes at {time}, your time. AWS counts streaks in UTC, so anything after that counts for tomorrow.",
@@ -289,6 +291,7 @@ S: dict[str, dict[str, str]] = {
         "hello": "Oi, {first}.",
         "of_goal": "de 21 badges",
         "next_ms": "Faltam {missing} para {reward}.",
+        "next_ms_1": "Falta 1 para {reward}.",
         "all_done": "Você tem as 21. Resgate seu voucher no Student Rewards antes que esqueça.",
         "today": "Hoje",
         "cutoff": "Seu dia fecha às {time}, no seu horário. A AWS conta as sequências em UTC; o que você fizer depois já conta para amanhã.",
@@ -415,7 +418,11 @@ S["es"].update({
     "privacy": "{leader} y quienes co-lideran el grupo ven tu nombre, tu correo y tus badges (las badges ya son públicas en tu perfil). Tus rachas y tu foto, solo si lo permites. Tu correo se usa para escribirte y para invitarte a actividades del grupo; nada más.",
     "privacy_link": "Cómo usamos tus datos",
     "not_official": "Lo hace el grupo. No es un producto oficial de AWS.",
-    "me_autocount": "Las badges las leemos de tu perfil público de Builder Center. Las rachas las marcas tú (o la extensión), porque Builder Center no publica ese avance.",
+    "me_autocount": "Las badges las leemos de tu perfil público de Builder Center. Las rachas las marcas tú (o la extensión), porque Builder Center no publica ese avance. Este botón de revisar solo trae badges: no cambia tus días de racha.",
+    "me_streak_t": "¿Los días no coinciden con Builder Center?",
+    "me_streak_b": "Pasa si ya llevabas racha antes de entrar aquí: el coach solo cuenta los días marcados aquí. Si hoy ya entraste, marca primero la visita de hoy. Después escribe los días que muestra tu perfil de Builder Center (en «28 de 30», escribe 28).",
+    "me_streak_ok": "Listo, tus días quedaron al día.",
+    "me_streak_bad": "No guardé los días. Escribe un número entre 1 y {max} en visitas o en likes.",
     "rewards_note": "Premios de AWS Student Rewards según sus reglas al {date}. AWS puede cambiarlos:",
     "rewards_link": "revisa la página oficial",
     "confirm_page": "Confirma tu correo",
@@ -538,7 +545,11 @@ S["en"].update({
     "privacy": "{leader} and the group's co-leaders see your name, your email and your badges (badges are already public on your profile). Your streaks and your photo only if you allow it. Your email is used to write to you and invite you to group activities; nothing else.",
     "privacy_link": "How we use your data",
     "not_official": "Made by the group. Not an official AWS product.",
-    "me_autocount": "We read your badges from your public Builder Center profile. Streaks are checked off by you (or the extension), because Builder Center doesn't publish that progress.",
+    "me_autocount": "We read your badges from your public Builder Center profile. Streaks are checked off by you (or the extension), because Builder Center doesn't publish that progress. The check button only brings in badges; it doesn't change your streak days.",
+    "me_streak_t": "Days don't match Builder Center?",
+    "me_streak_b": "This happens if you already had a streak before joining: the coach only counts days logged here. If you visited today, mark today's visit first. Then type the days your Builder Center profile shows (for \"28 of 30\", type 28).",
+    "me_streak_ok": "Done, your days are up to date.",
+    "me_streak_bad": "I didn't save the days. Type a number between 1 and {max} for visits or likes.",
     "rewards_note": "AWS Student Rewards prizes as of {date}. AWS may change them:",
     "rewards_link": "check the official page",
     "confirm_page": "Confirm your email",
@@ -659,7 +670,11 @@ S["pt"].update({
     "privacy": "{leader} e quem co-lidera o grupo veem seu nome, seu e-mail e suas badges (as badges já são públicas no seu perfil). Suas sequências e sua foto, só se você permitir. Seu e-mail é usado para te escrever e te convidar para atividades do grupo; nada mais.",
     "privacy_link": "Como usamos seus dados",
     "not_official": "Feito pelo grupo. Não é um produto oficial da AWS.",
-    "me_autocount": "Lemos suas badges do seu perfil público do Builder Center. As sequências você marca (ou a extensão), porque o Builder Center não publica esse progresso.",
+    "me_autocount": "Lemos suas badges do seu perfil público do Builder Center. As sequências você marca (ou a extensão), porque o Builder Center não publica esse progresso. O botão de verificar só traz badges: não muda os dias da sequência.",
+    "me_streak_t": "Os dias não batem com o Builder Center?",
+    "me_streak_b": "Acontece se você já tinha uma sequência antes de entrar aqui: o coach só conta os dias marcados aqui. Se você já entrou hoje, marque primeiro a visita de hoje. Depois escreva os dias que aparecem no seu perfil do Builder Center (em «28 de 30», escreva 28).",
+    "me_streak_ok": "Pronto, seus dias estão em dia.",
+    "me_streak_bad": "Não salvei os dias. Escreva um número entre 1 e {max} em visitas ou curtidas.",
     "rewards_note": "Prêmios do AWS Student Rewards segundo as regras de {date}. A AWS pode mudá-los:",
     "rewards_link": "veja a página oficial",
     "confirm_page": "Confirme seu e-mail",
@@ -780,7 +795,7 @@ for _lang, _texts in {
     "es": {
         "verify_edit": "Ir a mi perfil para editarlo",
         "ext_title": "Extensión de Chrome (opcional)",
-        "ext_what": "Marca sola tu visita, tus likes y tus lecturas en Builder Center, así no tienes que hacerlo tú. Solo nos dice qué tarea hiciste hoy; nada de lo que lees.",
+        "ext_what": "Marca sola tu visita, tus likes y tus lecturas en Builder Center, así no tienes que hacerlo tú. Solo nos dice qué tarea hiciste hoy y cuántos días llevan tus rachas en AWS; nada de lo que lees.",
         "ext_how": "Ver cómo instalarla",
         "ext_note": "Todavía no está en la Chrome Web Store, por eso se instala a mano. Son cinco pasos y se hace una sola vez.",
         "ext_s1": "Descarga la extensión y descomprime el archivo. Te queda una carpeta llamada builder-badge-coach.",
@@ -802,7 +817,7 @@ for _lang, _texts in {
     "en": {
         "verify_edit": "Go to my profile to edit it",
         "ext_title": "Chrome extension (optional)",
-        "ext_what": "Logs your visit, likes and reads on Builder Center for you, so you don't have to. It only tells us which task you did today, nothing you read.",
+        "ext_what": "Logs your visit, likes and reads on Builder Center for you, so you don't have to. It only tells us which task you did today and how many days your AWS streaks have, nothing you read.",
         "ext_how": "See how to install it",
         "ext_note": "It isn't on the Chrome Web Store yet, so you install it by hand. Five steps, and you only do it once.",
         "ext_s1": "Download the extension and unzip it. You'll get a folder called builder-badge-coach.",
@@ -824,7 +839,7 @@ for _lang, _texts in {
     "pt": {
         "verify_edit": "Ir ao meu perfil para editar",
         "ext_title": "Extensão do Chrome (opcional)",
-        "ext_what": "Marca sozinha sua visita, curtidas e leituras no Builder Center, para você não ter que fazer isso. Só nos diz qual tarefa você fez hoje, nada do que você lê.",
+        "ext_what": "Marca sozinha sua visita, curtidas e leituras no Builder Center, para você não ter que fazer isso. Só nos diz qual tarefa você fez hoje e quantos dias têm suas sequências na AWS, nada do que você lê.",
         "ext_how": "Ver como instalar",
         "ext_note": "Ainda não está na Chrome Web Store, por isso se instala à mão. São cinco passos e você faz uma vez só.",
         "ext_s1": "Baixe a extensão e descompacte o arquivo. Fica uma pasta chamada builder-badge-coach.",
@@ -1044,6 +1059,13 @@ def t(lang: str, key: str, **kw) -> str:
     lang = norm(lang)
     text = S[lang].get(key) or S["en"].get(key) or key
     return text.format(**kw) if kw else text
+
+
+DAY = {"es": "día", "en": "day", "pt": "dia"}
+
+
+def day_unit(lang: str, n: int) -> str:
+    return DAY.get(norm(lang), "day") if n == 1 else t(lang, "days")
 
 
 def short_date(d, lang: str) -> str:

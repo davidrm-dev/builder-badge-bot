@@ -22,7 +22,7 @@ from badgecore import streaks as sk
 from . import config, emails, leader, mailer, pages, progress, tokens
 from .i18n import LANGS, norm, t
 from .store import MAX_WAITING, Store
-from .sync import apply_aws_progress, refresh_streak_cache, sync_badges
+from .sync import MAX_DECLARED, apply_aws_progress, declare_streaks, refresh_streak_cache, sync_badges
 
 log = logging.getLogger("mailbot.web")
 log.setLevel(logging.INFO)
@@ -268,6 +268,8 @@ def me_page(req: Req, notice: str | None = None) -> dict:
             t(lang, "welcome_body", count=st.badge_count, hour=f"{st.hour:02d}:00")
     elif req.query.get("bad_tz"):
         notice = t(lang, "me_bad_tz", tz=req.query["bad_tz"], current=st.tz)
+    elif req.query.get("streak"):
+        notice = t(lang, "me_streak_ok") if req.query["streak"] == "ok" else t(lang, "me_streak_bad", max=MAX_DECLARED)
     elif req.query.get("saved"):
         notice = t(lang, "me_saved")
     v = progress.for_student(store(), st)
@@ -399,6 +401,19 @@ def me_sync(req: Req) -> dict:
         except api.BuilderApiError:
             pass
     return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&saved=1")
+
+
+def me_streak(req: Req) -> dict:
+    """La persona escribe los días que ya llevaba en Builder Center antes de usar el coach."""
+    st = _student(req)
+    if not st:
+        return html(pages.message(req.lang, cfg(), t(req.lang, "bad_link"), ""), 400)
+    raw = {m: req.param(m).strip() for m in ("visit", "like")}
+    raw = {m: v for m, v in raw.items() if v}
+    ok = bool(raw) and all(v.isascii() and v.isdigit() and 0 < int(v[:6]) <= MAX_DECLARED for v in raw.values())
+    if ok:
+        declare_streaks(store(), st, {m: int(v) for m, v in raw.items()})
+    return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&streak={'ok' if ok else 'no'}")
 
 
 def me_ext(req: Req) -> dict:
@@ -779,7 +794,7 @@ ROUTES = {
     ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"),
     ("GET", "/privacidad"): privacy, ("GET", "/extension.zip"): extension_zip,
     ("GET", "/me"): me_page, ("POST", "/me/check"): me_check, ("POST", "/me/prefs"): me_prefs,
-    ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/ext"): me_ext,
+    ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/streak"): me_streak, ("POST", "/me/ext"): me_ext,
     ("POST", "/me/verify"): me_verify, ("POST", "/me/delete"): me_delete,
     ("GET", "/me/delete"): me_delete_confirm, ("POST", "/me/delete/confirm"): me_delete_confirm,
     ("GET", "/u"): unsubscribe, ("POST", "/u"): unsubscribe,

@@ -561,3 +561,59 @@ def test_extension_sync_brings_the_real_aws_streak(aws, fake_api, box, mode):
     bad = web.handler(event("POST", "/api/checkin", headers={"authorization": "Bearer roto"},
                             body=json.dumps({"task": "sync", "streaks": {}})), None)
     assert bad["statusCode"] == 401
+
+
+# --------------------------------------------------------------------------- solicitudes sin confirmar
+def _email_item(store, email):
+    from mailbot.store import email_hash
+
+    return store.table.get_item(Key={"pk": f"EMAIL#{email_hash(email)}", "sk": "SID"}).get("Item")
+
+
+def test_resubmitting_with_another_alias_keeps_the_last_one(aws, fake_api, box, mode):
+    """Quien se equivoca de alias y reenvía el formulario se queda con el corregido, sin duplicar correos."""
+    from mailbot import web
+
+    mode("open")
+    code = _code()
+    assert _join(code, "ana@uni.test", "otrapersona")["statusCode"] == 200
+    sid = web.store().sid_for_email("ana@uni.test")
+    assert _join(code, "ana@uni.test", "anaok")["statusCode"] == 200
+    st = web.store().get(sid)
+    assert web.store().sid_for_email("ana@uni.test") == sid
+    assert (st.alias, st.bp_id) == ("anaok", "bp-anaok")
+    assert len(_mails(box, "confirm")) == 1  # el freno de 10 minutos sigue valiendo aunque cambie el alias
+    _confirm(box)
+    assert web.store().get(sid).status == "active"
+    # ya confirmada, reenviar el formulario con otro alias no le cambia nada
+    _join(code, "ana@uni.test", "intruso")
+    assert web.store().get(sid).alias == "anaok"
+
+
+def test_email_index_expires_only_while_pending(aws, fake_api, box, mode):
+    """Si nadie confirma, el índice del correo vence con el registro; al confirmar deja de vencer."""
+    from mailbot import web
+
+    for how, final in (("open", "active"), ("approval", "awaiting")):
+        mode(how)
+        email = f"{how}@uni.test"
+        _join(_code(), email, f"alias{how}")
+        assert _email_item(web.store(), email)["ttl"] > datetime.now(UTC).timestamp()
+        _confirm(box)
+        sid = web.store().sid_for_email(email)
+        assert web.store().get(sid).status == final
+        assert "ttl" not in _email_item(web.store(), email)
+
+
+def test_one_badge_left_is_singular():
+    from mailbot.i18n import t
+
+    assert t("es", "next_ms_1", reward="x") == "Te falta 1 para x."
+    assert t("pt", "next_ms_1", reward="x") == "Falta 1 para x."
+
+
+def test_one_day_is_singular():
+    from mailbot.i18n import day_unit
+
+    assert [day_unit(lang, 1) for lang in ("es", "en", "pt")] == ["día", "day", "dia"]
+    assert [day_unit(lang, n) for lang, n in (("es", 0), ("en", 2), ("pt", 30))] == ["días", "days", "dias"]

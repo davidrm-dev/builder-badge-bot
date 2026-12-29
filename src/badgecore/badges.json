@@ -6,7 +6,7 @@
   "milestones": [
     {"badges": 7,  "reward": {"es": "$10 en créditos AWS", "en": "$10 in AWS credits", "pt": "US$10 em créditos AWS"}},
     {"badges": 14, "reward": {"es": "$20 más en créditos AWS", "en": "$20 more in AWS credits", "pt": "mais US$20 em créditos AWS"}},
-    {"badges": 21, "reward": {"es": "voucher de $100 para AWS Certified Cloud Practitioner", "en": "a $100 voucher for AWS Certified Cloud Practitioner", "pt": "voucher de US$100 para o AWS Certified Cloud Practitioner"}}
+    {"badges": 21, "reward": {"es": "un voucher de $100 para AWS Certified Cloud Practitioner", "en": "a $100 voucher for AWS Certified Cloud Practitioner", "pt": "um voucher de US$100 para o AWS Certified Cloud Practitioner"}}
   ],
   "links": {
     "home": "https://builder.aws.com/",

@@ -10,7 +10,7 @@ from badgecore import streaks as sk
 
 from . import render as r
 from . import tokens
-from .i18n import clock, norm, short_date, t
+from .i18n import clock, day_unit, norm, short_date, t
 from .progress import View
 from .store import Student
 
@@ -76,7 +76,7 @@ def daily(st: Student, v: View, cfg: dict, base: str, *, new_badges: list[str], 
     text.append(f"{v.count} {t(lang, 'of_goal')}")
     if v.milestone:
         n, reward = v.milestone
-        line = t(lang, "next_ms", missing=n - v.count, reward=cat.pick(reward, lang))
+        line = t(lang, "next_ms_1" if n - v.count == 1 else "next_ms", missing=n - v.count, reward=cat.pick(reward, lang))
         body.append(r.p(r.esc(line)))
         text.append(line)
     else:
@@ -102,7 +102,7 @@ def daily(st: Student, v: View, cfg: dict, base: str, *, new_badges: list[str], 
         text += ["", t(lang, "streaks").upper()]
         for s in daily_streaks:
             label = t(lang, f"m_{s.metric}")
-            line = t(lang, "streak_day", n=s.current, unit=t(lang, "days"), goal=s.goal)
+            line = t(lang, "streak_day", n=s.current, unit=day_unit(lang, s.current), goal=s.goal)
             eta = t(lang, "streak_eta", date=short_date(s.eta, lang)) if s.eta and s.current else ""
             pct = min(100, round(100 * s.current / s.goal)) if s.goal else 0
             body.append(

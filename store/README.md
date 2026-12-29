@@ -62,7 +62,7 @@ Cada vez le avisa al coach de tu grupo qué tarea hiciste, y tus rachas quedan a
 
 Cómo conectarla: abre tu página «Mi avance» del coach (el enlace de tu correo) y toca «Conectar la extensión». No hay que copiar códigos.
 
-Privacidad: solo envía el nombre de la tarea («visit», «read» o «like») y tu código de conexión, y solo a la dirección del coach de tu grupo. Nunca envía lo que lees, tus comentarios ni datos de otras personas. Solo corre en builder.aws.com y en la página del coach.
+Privacidad: solo envía el nombre de la tarea («visit», «read» o «like»), cuántos días llevan tus rachas de visitas y likes en AWS (una vez al día) y tu código de conexión, y solo a la dirección del coach de tu grupo. Nunca envía lo que lees, tus comentarios ni datos de otras personas. Solo corre en builder.aws.com y en la página del coach.
 
 La hace la comunidad de AWS Student Builder Groups. No es un producto de Amazon Web Services ni está afiliada a AWS.
 
@@ -92,7 +92,7 @@ Each time it tells your group's coach which task you did, so your streaks stay u
 
 How to connect it: open your coach's "My progress" page (the link in your email) and click "Connect the extension". No codes to copy.
 
-Privacy: it only sends the task name ("visit", "read" or "like") and your connection code, and only to your group's coach address. It never sends what you read, your comments or anyone else's data. It only runs on builder.aws.com and on your coach page.
+Privacy: it only sends the task name ("visit", "read" or "like"), how many days your AWS visit and like streaks have (once a day) and your connection code, and only to your group's coach address. It never sends what you read, your comments or anyone else's data. It only runs on builder.aws.com and on your coach page.
 
 Made by the AWS Student Builder Group community. Not an Amazon Web Services product and not affiliated with AWS.
 

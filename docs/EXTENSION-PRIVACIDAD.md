@@ -79,9 +79,10 @@ profile shows (for example, "81 of 90 days"). It asks Builder Center from the pa
 already have open. The session never leaves the page and the extension doesn't store or send it. The coach
 only gets the two numbers and the date, so your streak in the coach matches AWS's.
 
-**What it sends and where.** It sends two things:
+**What it sends and where.** It sends three things:
 
 - the task name,
+- your visit and like streaks on AWS: the number of days and the date, once a day,
 - a connection code that identifies your enrollment in the coach.
 
 They go only to your group's coach address, the one you connected from your "My progress" page. That

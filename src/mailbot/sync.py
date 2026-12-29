@@ -13,6 +13,8 @@ from .store import Store, Student
 
 log = logging.getLogger("mailbot.sync")
 
+MAX_DECLARED = 120  # la meta más larga es de 90 días
+
 
 def sync_badges(store: Store, st: Student, now: datetime | None = None) -> tuple[list[str], list[tuple[int, dict]]]:
     """Trae las badges de AWS. Devuelve (nombres nuevos, hitos de recompensa recién cruzados)."""
@@ -92,15 +94,45 @@ def apply_aws_progress(store: Store, st: Student, streaks: dict, today: date | N
             if d not in days and store.add_checkin(st.sid, d, metric, source="aws"):
                 changed = True
         # AWS dice que la racha empezó ese día: el anterior no contó. Si el coach lo tenía marcado por una
-        # badge vieja (AWS a veces entrega una badge días después de ganarla), ese día no va.
+        # badge vieja (AWS a veces entrega una badge días después de ganarla) o porque la persona escribió
+        # un número mayor, ese día no va.
         gap = day - timedelta(days=count)
-        if gap in days and store.remove_checkin(st.sid, gap, metric, source="aws"):
+        if gap in days and store.remove_checkin(st.sid, gap, metric, sources=("aws", "self")):
             changed = True
         newest = max(filter(None, [newest, day.isoformat()]))
     if changed:
         latest = max(filter(None, [before, newest]))
         store.update(st.sid, last_checkin=latest)
         st.last_checkin = latest
+        refresh_streak_cache(store, st)
+    return changed
+
+
+def declare_streaks(store: Store, st: Student, counts: dict[str, int], today: date | None = None) -> bool:
+    """La persona escribe cuántos días lleva según su perfil de Builder Center. Sirve para quien se inscribe con una
+    racha empezada y no usa la extensión: sin esto el coach la contaría desde el día en que entró.
+    La cuenta termina hoy si ya marcó hoy; si no, ayer: marcar hoy sin saberlo le haría creer que ya cumplió."""
+    today = today or sk.utc_today()
+    have = store.checkins(st.sid)
+    before, changed = st.last_checkin, False
+    newest = before
+    for metric, count in counts.items():
+        if metric not in ("visit", "like") or not 0 < count <= MAX_DECLARED:
+            continue
+        days = have.get(metric, set())
+        end = today if today in days else today - timedelta(days=1)
+        for i in range(count):
+            d = end - timedelta(days=i)
+            if d not in days and store.add_checkin(st.sid, d, metric, source="self"):
+                changed = True
+        # Si corrige a un número menor, la racha se corta donde dice.
+        gap = end - timedelta(days=count)
+        if gap in days and store.remove_checkin(st.sid, gap, metric):
+            changed = True
+        newest = max(filter(None, [newest, end.isoformat()]))
+    if changed:
+        store.update(st.sid, last_checkin=newest)  # add_checkin lo deja en el último día que escribió
+        st.last_checkin = newest
         refresh_streak_cache(store, st)
     return changed
 

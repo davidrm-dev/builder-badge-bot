@@ -1,6 +1,6 @@
 """Prueba el coach completo en tu computador, sin cuenta de AWS.
 
-    pip install boto3 "moto[dynamodb]" tzdata
+    pip install -r src/requirements.txt boto3 "moto[dynamodb]"
     python scripts/local.py            # http://localhost:8787
     python scripts/local.py --real-api # consulta perfiles reales en la API pública de Builder Center
     python scripts/local.py --demo     # un grupo inventado con gente en todos los estados

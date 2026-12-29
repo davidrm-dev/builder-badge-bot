@@ -155,7 +155,7 @@ button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid
 button.danger{background:transparent;color:#d1302a;border:1px solid currentColor}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .task{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
-.task form{margin:0}
+.task form{margin:0;flex:none}
 .task.done span{color:var(--mute);text-decoration:line-through}
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--empty)}
 .pill.ok{background:#3fd0a8;color:#08261d}.pill.risk{background:#ffcf3a;color:#2b2100}.pill.idle,.pill.paused{background:var(--empty);color:var(--mute)}

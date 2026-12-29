@@ -110,6 +110,18 @@ class Store:
         if existing:
             st = self.get(existing["sid"])
             if st:
+                if st.status == "pending":
+                    # Nadie ha confirmado todavía: vale lo último que escribió (p. ej. corrigió el alias).
+                    fresh = {"alias": profile.alias, "bp_id": profile.builder_profile_id, "name": profile.name,
+                             "avatar": profile.avatar, "country": profile.country, "tz": tz, "lang": lang,
+                             "hour": hour, "cadence": cadence, "share_progress": share_progress,
+                             "share_photo": share_photo, "last_call": last_call}
+                    # No se toca last_confirm_at: si no, cambiar de alias saltaría el freno de un correo cada
+                    # 10 minutos. El enlace que ya llegó sirve igual, porque apunta a este mismo registro.
+                    ttl = int((datetime.now(UTC) + timedelta(days=PENDING_TTL_DAYS)).timestamp())
+                    self.update(st.sid, ttl=ttl, **fresh)
+                    self._index_email(st, ttl)
+                    st = self.get(st.sid) or st
                 return st, False
             # El registro pendiente expiró por TTL pero quedó el índice del correo: se limpia.
             self.table.delete_item(Key={"pk": f"EMAIL#{ehash}", "sk": "SID"})
@@ -124,7 +136,7 @@ class Store:
         item = {"pk": f"S#{st.sid}", "sk": "PROFILE", **asdict(st),
                 "ttl": int((now + timedelta(days=PENDING_TTL_DAYS)).timestamp())}
         self.table.put_item(Item=item)
-        self.table.put_item(Item={"pk": f"EMAIL#{ehash}", "sk": "SID", "sid": st.sid},
+        self.table.put_item(Item={"pk": f"EMAIL#{ehash}", "sk": "SID", "sid": st.sid, "ttl": item["ttl"]},
                             ConditionExpression=Attr("pk").not_exists())
         return st, True
 
@@ -150,8 +162,15 @@ class Store:
             ConditionExpression=Attr("pk").exists(),
         )
 
+    def _index_email(self, st: Student, ttl: int | None = None) -> None:
+        """Índice correo → sid. Con ttl mientras nadie confirma; sin ttl cuando la persona ya entró."""
+        self.table.put_item(Item={"pk": f"EMAIL#{email_hash(st.email)}", "sk": "SID", "sid": st.sid,
+                                  **({"ttl": ttl} if ttl else {})})
+
     def activate(self, sid: str) -> None:
         self.update(sid, status="active", ttl=None)
+        if st := self.get(sid):
+            self._index_email(st)
 
     def students(self, include_pending: bool = False) -> list[Student]:
         out: list[Student] = []
@@ -175,6 +194,8 @@ class Store:
 
     def set_status(self, sid: str, status: str) -> None:
         self.update(sid, status=status, status_at=datetime.now(UTC).isoformat(timespec="seconds"), ttl=None)
+        if st := self.get(sid):
+            self._index_email(st)
 
     def delete(self, sid: str) -> None:
         st = self.get(sid)
@@ -228,9 +249,9 @@ class Store:
         self.update(sid, last_checkin=day.isoformat())
         return True
 
-    def remove_checkin(self, sid: str, day: date, task: str, source: str | None = None) -> bool:
-        """Borra el check-in de ese día. Con `source`, solo si lo puso esa fuente (por ejemplo "aws")."""
-        extra = {"ConditionExpression": Attr("source").eq(source)} if source else {}
+    def remove_checkin(self, sid: str, day: date, task: str, sources: tuple[str, ...] = ()) -> bool:
+        """Borra el check-in de ese día. Con `sources`, solo si lo puso una de esas fuentes (por ejemplo "aws")."""
+        extra = {"ConditionExpression": Attr("source").is_in(list(sources))} if sources else {}
         try:
             self.table.delete_item(Key={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}"}, **extra)
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:

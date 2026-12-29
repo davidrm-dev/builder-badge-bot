@@ -11,7 +11,7 @@ from . import render as r
 from .i18n import LANG_NAMES, LANGS, clock, norm, short_date, t
 from .progress import View
 from .store import Student
-from .sync import cached_streak
+from .sync import MAX_DECLARED, cached_streak
 
 COMMON_TZ = [
     "America/Mexico_City", "America/Guatemala", "America/Bogota", "America/Lima", "America/Guayaquil",
@@ -133,7 +133,8 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
         return (f'<div class="task{" done" if done else ""}"><span><a href="{link}" target="_blank" rel="noopener">{label}</a></span>'
                 f'<form method="post" action="/me/check">{hidden}<input type="hidden" name="task" value="{task}">{btn}</form></div>')
 
-    ms = (t(lang, "next_ms", missing=v.milestone[0] - v.count, reward=cat.pick(v.milestone[1], lang))
+    ms = (t(lang, "next_ms_1" if v.milestone[0] - v.count == 1 else "next_ms",
+            missing=v.milestone[0] - v.count, reward=cat.pick(v.milestone[1], lang))
           if v.milestone else t(lang, "all_done"))
     streak_cards = []
     for s in v.streaks:
@@ -148,6 +149,15 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
             f'<span class="small muted" style="font-weight:600"> / {s.goal} {r.esc(unit)}</span></div>'
             f'<div style="height:8px;background:var(--empty);border-radius:4px;margin-top:8px"><div style="height:100%;width:{pct}%;background:var(--t0);border-radius:4px"></div></div>{eta}</div>'
         )
+    # Quien llega con una racha empezada la escribe aquí; si no, el coach la contaría desde que se inscribió.
+    fields = "".join(
+        f'<div style="flex:1 1 110px"><label for="have_{s.metric}">{r.esc(t(lang, "m_" + s.metric))}</label>'
+        f'<input id="have_{s.metric}" name="{s.metric}" type="number" inputmode="numeric" min="1" max="{MAX_DECLARED}"></div>'
+        for s in v.streaks if not s.weekly)
+    streak_form = (f'<details style="margin-top:14px"><summary>{r.esc(t(lang, "me_streak_t"))}</summary>'
+                   f'<p class="small muted">{r.esc(t(lang, "me_streak_b"))}</p>'
+                   f'<form method="post" action="/me/streak">{hidden}<div class="row">{fields}</div>'
+                   f'<button style="margin-top:12px">{r.esc(t(lang, "save"))}</button></form></details>') if fields else ""
     targets = "".join(
         f'<div class="card"><h3><a href="{r.esc(b.url)}" target="_blank" rel="noopener">{r.esc(b.name)}</a></h3>'
         f'<p class="small" style="margin:0">{r.esc(b.how(lang))}</p></div>' for b in v.targets
@@ -196,6 +206,7 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <div>
     <h2 style="margin-top:0">{r.esc(t(lang, "streaks"))}</h2>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))">{"".join(streak_cards)}</div>
+    {streak_form}
     <h2>{r.esc(t(lang, "focus"))}</h2>
     <div class="grid">{targets}</div>
   </div>

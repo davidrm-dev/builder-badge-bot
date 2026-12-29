@@ -185,3 +185,55 @@ def test_auto_adjust_to_weekly_after_10_idle_days(aws, fake_api, outbox):
     html = next(outbox.glob("*-daily.html")).read_text(encoding="utf-8")
     assert "Llevabas 10 días sin marcar nada" in html
     assert Store().get(st.sid).auto_weekly is False  # el aviso sale una sola vez
+
+
+def test_streak_started_before_joining_can_be_typed_in(aws, fake_api, outbox):
+    """Entró con 28 días de visitas en AWS: el coach decía 1/30 y prometía la badge un mes después."""
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import progress, tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    t, today = tokens.make("me", st.sid), sk.utc_today()
+
+    def visit():
+        return next(s for s in progress.for_student(Store(), Store().get(st.sid)).streaks if s.metric == "visit")
+
+    def post(**form):
+        return web.handler(event("POST", "/me/streak", form={"t": t, **form}), None)["headers"]["location"]
+
+    web.handler(event("POST", "/me/check", form={"t": t, "task": "visit"}), None)
+    assert (visit().current, visit().eta) == (1, today + timedelta(days=6))
+    web.handler(event("POST", "/me/sync", form={"t": t}), None)
+    assert visit().current == 1  # "Revisar badges" no toca los días
+
+    assert "streak=ok" in post(visit="28", like="")
+    assert (visit().current, visit().goal, visit().eta) == (28, 30, today + timedelta(days=2))
+    saved = Store().get(st.sid)
+    assert (saved.streak_visit, saved.last_checkin) == (28, today.isoformat())
+
+    post(visit="20")  # se equivocó y corrige hacia abajo
+    assert visit().current == 20
+    for bad in ("0", "-3", "121", "abc", ""):
+        assert "streak=no" in post(visit=bad)
+    assert visit().current == 20
+    assert web.handler(event("POST", "/me/streak", form={"t": t + "x", "visit": "5"}), None)["statusCode"] == 400
+
+
+def test_typed_streak_does_not_mark_today_as_done(aws, fake_api, outbox):
+    from badgecore import streaks as sk
+    from mailbot import tokens, web
+    from mailbot.store import Store
+    from mailbot.sync import apply_aws_progress
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    web.handler(event("POST", "/me/streak", form={"t": tokens.make("me", st.sid), "like": "82"}), None)
+    assert sk.utc_today() not in Store().checkins(st.sid)["like"]
+    assert Store().get(st.sid).streak_like == 82
+    # La cuenta real que lee la extensión manda sobre la escrita a mano.
+    apply_aws_progress(Store(), Store().get(st.sid), {"like": {"count": 28, "day": sk.utc_today().isoformat()}})
+    assert Store().get(st.sid).streak_like == 28

@@ -1,5 +1,7 @@
 # Builder Badge Coach
 
+[English](README.en.md)
+
 Un coach por correo para que los estudiantes de un **AWS Student Builder Group** lleguen a las 21
 badges de AWS Builder Center, que dan $10 y $20 en créditos y un voucher de $100 para AWS Certified
 Cloud Practitioner.
@@ -76,7 +78,7 @@ El bot de Telegram original vive aparte, en [davidrm-dev/builder-badge-bot-teleg
 ## Desarrollo
 
 ```bash
-pip install boto3 "moto[dynamodb,ssm]" pytest tzdata
+pip install -r src/requirements.txt boto3 "moto[dynamodb,ssm]" pytest
 python -m pytest tests            # edición email
 python scripts/preview.py         # genera preview/ con las páginas y el correo de ejemplo
 python scripts/local.py           # el coach completo en http://localhost:8787, sin AWS (DynamoDB simulado)

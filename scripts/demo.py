@@ -40,6 +40,7 @@ CONFIG = {"group_slug": "demo", "group_name": "AWS Student Builder Group Univers
           "leader_alias": "", "sender_name": "Coach de badges · SBG Demo"}
 
 _badges_by_bp: dict[str, list[api.AwardedBadge]] = {}
+_names: dict[str, str] = {}
 
 
 def _alias(name: str) -> str:
@@ -61,7 +62,7 @@ def install_fake_api() -> None:
         alias = api.clean_alias(raw)
         if alias == "nadie" or not api.ALIAS_RE.fullmatch(alias):
             raise api.ProfileNotFound(alias)
-        return api.Profile(alias=alias, builder_profile_id=f"bp-{alias}", name=alias.title(), avatar=None,
+        return api.Profile(alias=alias, builder_profile_id=f"bp-{alias}", name=_names.get(alias, alias.title()), avatar=None,
                            country="CO", in_student_group=True)
 
     api.get_profile = get_profile
@@ -70,6 +71,7 @@ def install_fake_api() -> None:
 
 def _put(store: Store, name: str, count: int, status: str, cohort: str, share: bool, days_ago: int) -> Student:
     alias = _alias(name)
+    _names[alias] = name
     joined = datetime.now(UTC) - timedelta(days=days_ago + 30)
     st = Student(sid=f"demo-{alias}", email=f"{alias}@estudiantes.test", alias=alias, bp_id=f"bp-{alias}", name=name,
                  tz="America/Bogota", lang="es", hour=random.choice([7, 8, 9, 18]), status=status, cohort=cohort,

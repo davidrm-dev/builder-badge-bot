@@ -20,7 +20,7 @@ from badgecore import catalog as cat
 from badgecore import streaks as sk
 
 from . import render as r
-from .i18n import LANG_NAMES, LANGS, norm, short_date, t
+from .i18n import LANG_NAMES, LANGS, day_unit, norm, short_date, t
 from .store import Student
 from .sync import cached_streak
 
@@ -192,7 +192,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     cards = []
     for i, st in enumerate(rows):
         state, visit = row_state(st, today)
-        streak = (f'{visit} {t(lang, "days")}' if st.share_progress else t(lang, "l_private"))
+        streak = (f'{visit} {day_unit(lang, visit)}' if st.share_progress else t(lang, "l_private"))
         stage = stage_of(min(int(st.badge_count or 0), cat.GOAL)) if st.status in ACTIVE_STATES else ""
         name = st.name or st.alias
         cards.append(f"""<article class="card" data-id="{r.esc(st.sid)}" data-stage="{stage}" data-q="{r.esc((name + " " + st.alias).lower())}">
