@@ -76,6 +76,9 @@ class Student:
     last_sync: str | None = None
     badge_count: int = 0
     badge_keys: list[str] = field(default_factory=list)
+    # Lo ganado que todavía no se le ha contado por correo: las badges también se leen fuera del correo diario.
+    news: list[str] = field(default_factory=list)
+    news_milestones: list[int] = field(default_factory=list)
     last_checkin: str | None = None
     ext_token_ver: int = 1
     last_confirm_at: int = 0
@@ -89,6 +92,11 @@ class Student:
     verified: bool = False
     verify_code: str = ""
     status_at: str = ""  # cuándo entró al estado actual (para vencer solicitudes y bajas)
+    # Lo último que se supo de la extensión, para que cada quien (y su líder) vea qué está pasando.
+    ext_version: str = ""             # "" = una versión anterior a la 1.5, que no la mandaba
+    ext_seen: str | None = None       # ISO UTC de su última llamada
+    aws_sync_at: str | None = None    # cuándo leyó las rachas del perfil de AWS
+    aws_streaks: str = ""             # JSON {métrica: días o semanas} de esa lectura
 
     @classmethod
     def from_item(cls, item: dict) -> Student:
@@ -110,6 +118,18 @@ class Store:
         if existing:
             st = self.get(existing["sid"])
             if st:
+                if st.status == "pending":
+                    # Nadie ha confirmado todavía: vale lo último que escribió (p. ej. corrigió el alias).
+                    fresh = {"alias": profile.alias, "bp_id": profile.builder_profile_id, "name": profile.name,
+                             "avatar": profile.avatar, "country": profile.country, "tz": tz, "lang": lang,
+                             "hour": hour, "cadence": cadence, "share_progress": share_progress,
+                             "share_photo": share_photo, "last_call": last_call}
+                    # No se toca last_confirm_at: si no, cambiar de alias saltaría el freno de un correo cada
+                    # 10 minutos. El enlace que ya llegó sirve igual, porque apunta a este mismo registro.
+                    ttl = int((datetime.now(UTC) + timedelta(days=PENDING_TTL_DAYS)).timestamp())
+                    self.update(st.sid, ttl=ttl, **fresh)
+                    self._index_email(st, ttl)
+                    st = self.get(st.sid) or st
                 return st, False
             # El registro pendiente expiró por TTL pero quedó el índice del correo: se limpia.
             self.table.delete_item(Key={"pk": f"EMAIL#{ehash}", "sk": "SID"})
@@ -124,7 +144,7 @@ class Store:
         item = {"pk": f"S#{st.sid}", "sk": "PROFILE", **asdict(st),
                 "ttl": int((now + timedelta(days=PENDING_TTL_DAYS)).timestamp())}
         self.table.put_item(Item=item)
-        self.table.put_item(Item={"pk": f"EMAIL#{ehash}", "sk": "SID", "sid": st.sid},
+        self.table.put_item(Item={"pk": f"EMAIL#{ehash}", "sk": "SID", "sid": st.sid, "ttl": item["ttl"]},
                             ConditionExpression=Attr("pk").not_exists())
         return st, True
 
@@ -150,8 +170,15 @@ class Store:
             ConditionExpression=Attr("pk").exists(),
         )
 
+    def _index_email(self, st: Student, ttl: int | None = None) -> None:
+        """Índice correo → sid. Con ttl mientras nadie confirma; sin ttl cuando la persona ya entró."""
+        self.table.put_item(Item={"pk": f"EMAIL#{email_hash(st.email)}", "sk": "SID", "sid": st.sid,
+                                  **({"ttl": ttl} if ttl else {})})
+
     def activate(self, sid: str) -> None:
         self.update(sid, status="active", ttl=None)
+        if st := self.get(sid):
+            self._index_email(st)
 
     def students(self, include_pending: bool = False) -> list[Student]:
         out: list[Student] = []
@@ -175,6 +202,8 @@ class Store:
 
     def set_status(self, sid: str, status: str) -> None:
         self.update(sid, status=status, status_at=datetime.now(UTC).isoformat(timespec="seconds"), ttl=None)
+        if st := self.get(sid):
+            self._index_email(st)
 
     def delete(self, sid: str) -> None:
         st = self.get(sid)
@@ -208,6 +237,12 @@ class Store:
     def badge_ids(self, sid: str) -> set[str]:
         return {i["sk"].split("#", 1)[1] for i in self._items(f"S#{sid}", "BADGE#")}
 
+    def last_badge(self, sid: str) -> tuple[str, date | None] | None:
+        """La badge más reciente: (nombre, día UTC). AWS a veces manda la fecha en milisegundos."""
+        items = [(float(i.get("awarded_epoch") or 0), i.get("display_name") or "") for i in self._items(f"S#{sid}", "BADGE#")]
+        epoch, name = max(((e / 1000 if e > 1e11 else e, n) for e, n in items if n), default=(0, ""))
+        return (name, datetime.fromtimestamp(epoch, UTC).date() if epoch else None) if name else None
+
     def save_badge(self, sid: str, badge_id: str, key: str | None, name: str, epoch) -> None:
         self.table.put_item(Item={
             "pk": f"S#{sid}", "sk": f"BADGE#{badge_id}", "badge_key": key, "display_name": name,
@@ -228,8 +263,14 @@ class Store:
         self.update(sid, last_checkin=day.isoformat())
         return True
 
-    def remove_checkin(self, sid: str, day: date, task: str) -> None:
-        self.table.delete_item(Key={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}"})
+    def remove_checkin(self, sid: str, day: date, task: str, sources: tuple[str, ...] = ()) -> bool:
+        """Borra el check-in de ese día. Con `sources`, solo si lo puso una de esas fuentes (por ejemplo "aws")."""
+        extra = {"ConditionExpression": Attr("source").is_in(list(sources))} if sources else {}
+        try:
+            self.table.delete_item(Key={"pk": f"S#{sid}", "sk": f"CHK#{day.isoformat()}#{task}"}, **extra)
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            return False
+        return True
 
     def checkins(self, sid: str) -> dict[str, set[date]]:
         out: dict[str, set[date]] = {}

@@ -20,11 +20,11 @@ from badgecore import catalog as cat
 from badgecore import streaks as sk
 
 from . import render as r
-from .i18n import LANG_NAMES, LANGS, norm, short_date, t
+from .i18n import LANG_NAMES, LANGS, day_unit, norm, short_date, t
+from .incentives import ACTIVE_STATES, almost, qualifies
 from .store import Student
 from .sync import cached_streak
 
-ACTIVE_STATES = ("active", "paused")
 NOT_IN_GROUP = ("pending", "awaiting", "unsubscribed")  # sin confirmar, esperando al líder o dados de baja
 
 
@@ -48,36 +48,7 @@ def row_state(st: Student, today: date) -> tuple[str, int]:
     return ("risk" if risk else "ok"), visit
 
 
-def qualifies(st: Student, inc: dict, today: date) -> bool:
-    # Solo perfiles verificados: si no, cualquiera reclama el premio inscribiéndose con el perfil de otro.
-    if st.status not in ACTIVE_STATES or not st.verified:
-        return False
-    until = inc.get("until")
-    if until and today > date.fromisoformat(until):
-        return False
-    if int(st.badge_count or 0) < int(inc.get("min_badges") or 0):
-        return False
-    need = int(inc.get("min_visit_streak") or 0)
-    if need:
-        if not st.share_progress:
-            return False
-        return cached_streak(st, "visit", today)[0] >= need
-    return True
-
-
-# Íconos de trazo (24x24, currentColor). Decorativos: siempre van junto a un texto.
-_ICON_PATHS = {
-    "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
-    "refresh": '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
-}
-
-
-def icon(name: str, size: int = 18) -> str:
-    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
-            f'{_ICON_PATHS[name]}</svg>')
+icon = r.icon
 
 
 def qr_svg(url: str) -> str:
@@ -97,11 +68,6 @@ def _avatar(st: Student, i: int) -> str:
     return f'<div class="avatar" style="background:var(--t{(i * 3) % 7})">{r.esc(initials)}</div>'
 
 
-def _count_label(n: int) -> str:
-    """21 cuentan para Student Rewards; las que pasen de ahí se muestran aparte (21/21 +3)."""
-    return f"{n}/{cat.GOAL}" if n <= cat.GOAL else f"{cat.GOAL}/{cat.GOAL} +{n - cat.GOAL}"
-
-
 _MONTHS_FULL = {
     "es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
     "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -111,6 +77,16 @@ _MONTHS_FULL = {
 
 def MONTHS_FULL(lang: str, day: date) -> str:
     return f"{_MONTHS_FULL[norm(lang)][day.month - 1].capitalize()} {day.year}"
+
+
+def _ext_line(lang: str, st: Student) -> str:
+    """Si la extensión de esta persona ya cuadró sus rachas con AWS, y cuándo."""
+    if st.aws_sync_at:
+        when = short_date(date.fromisoformat(st.aws_sync_at[:10]), lang)
+        return f'<p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "l_ext_aws", date=when))}</p>'
+    if st.ext_seen:
+        return f'<p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "l_ext_old"))}</p>'
+    return ""
 
 
 def _verified(lang: str, st: Student, compact: bool = False) -> str:
@@ -189,18 +165,23 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     leaders = {e.strip().lower() for e in cfg.get("leader_emails", [])}
     star_label = r.esc(t(lang, "l_leader"))
     star = f'<span class="star" title="{star_label}" aria-label="{star_label}" role="img"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></span>'
+    champs = sorted((s for s in active if int(s.badge_count or 0) >= cat.GOAL), key=lambda s: (-int(s.badge_count or 0), s.name or s.alias))
+    named = [s for s in champs if s.share_progress]  # en una imagen pública solo van quienes no lo tienen privado
     cards = []
     for i, st in enumerate(rows):
         state, visit = row_state(st, today)
-        streak = (f'{visit} {t(lang, "days")}' if st.share_progress else t(lang, "l_private"))
+        streak = (f'{visit} {day_unit(lang, visit)}' if st.share_progress else t(lang, "l_private"))
         stage = stage_of(min(int(st.badge_count or 0), cat.GOAL)) if st.status in ACTIVE_STATES else ""
         name = st.name or st.alias
-        cards.append(f"""<article class="card" data-id="{r.esc(st.sid)}" data-stage="{stage}" data-q="{r.esc((name + " " + st.alias).lower())}">
+        gold = st in champs
+        cards.append(f"""<article class="card{" gold" if gold else ""}" data-id="{r.esc(st.sid)}" data-stage="{stage}" data-q="{r.esc((name + " " + st.alias).lower())}">
   <div class="person">{_avatar(st, i)}<div><div class="name">{r.esc(name)}{star if (st.email or "").lower() in leaders else ""}{_verified(lang, st, compact=True)}</div>
   <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a></div></div>
-  {r.web_tiles(int(st.badge_count or 0), total=max(cat.GOAL, int(st.badge_count or 0)), small=True)}
-  <div class="spread small"><b>{_count_label(int(st.badge_count or 0))}</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>
+  {r.web_tiles(int(st.badge_count or 0), small=True)}
+  <div class="spread small"><b>{cat.tally(int(st.badge_count or 0))}</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>
   <span class="pill {state}">{r.esc(status_label.get(state, state))}</span></div>
+  {f'<p style="margin:8px 0 0"><span class="pill gold21">{icon("trophy", 15)}{r.esc(t(lang, "champ_tag"))}</span></p>' if gold else ""}
+  {_ext_line(lang, st)}
   <form method="post" action="/leader/remove" data-act="remove" data-name="{r.esc(name)}" style="margin-top:10px">{_hidden(csrf, sid=st.sid)}
   <button class="ghost" style="min-height:36px;padding:4px 12px;font-size:14px">{r.esc(t(lang, "l_remove"))}</button></form>
 </article>""")
@@ -208,6 +189,17 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         grid = f'<div class="grid" data-part="students">{"".join(cards)}</div>'
     else:
         grid = f'<div class="notice" data-part="students"><p style="margin:0">{r.esc(t(lang, "l_empty"))}</p></div>'
+
+    # ---- quienes ya llegaron a 21, de primeras
+    champ_items = "".join(
+        f'<div class="card gold person" style="grid-template-columns:56px 1fr auto">{_avatar(s, i)}<div><div class="name">{r.esc(s.name or s.alias)}</div>'
+        f'<span class="small muted">{cat.tally(int(s.badge_count or 0))}</span></div>{icon("trophy", 26)}</div>' for i, s in enumerate(champs))
+    champ_btn = (f'<button type="button" data-open="dlg-img" data-image="champ">{icon("image")}{r.esc(t(lang, "l_champ_btn"))}</button>'
+                 if named else "")
+    champs_html = f"""<div data-part="champs"{"" if champs else " hidden"} style="margin-bottom:28px">
+  <div class="spread"><h2 class="ico-title" style="margin:0"><span class="ico-tile" style="background:#ffcf3a;color:#111114">{icon("trophy", 20)}</span>{r.esc(t(lang, "l_champs"))}</h2>{champ_btn}</div>
+  <p class="small muted" style="margin:6px 0 12px">{r.esc(t(lang, "l_champs_help"))}</p>
+  <div class="grid">{champ_items}</div></div>"""
 
     # ---- enlace de invitación con QR
     open_mode = join_mode == "open"
@@ -239,7 +231,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         req_cards.append(f"""<article class="card" data-id="{r.esc(st.sid)}" data-req>
   <div class="person">{_avatar(st, j)}<div><div class="name">{r.esc(name)}</div>
   <a class="alias" href="https://builder.aws.com/community/@{r.esc(st.alias)}" target="_blank" rel="noopener">@{r.esc(st.alias)}</a>
-  <div class="small muted">{r.esc(st.email)} · {st.badge_count or 0}/21</div></div></div>
+  <div class="small muted">{r.esc(st.email)} · {cat.tally(int(st.badge_count or 0))}</div></div></div>
   <p style="margin:10px 0 0">{_verified(lang, st)}</p>
   <div class="row" style="margin-top:12px">
   <form method="post" action="/leader/approve" data-act="approve" data-name="{r.esc(name)}">{_hidden(csrf, sid=st.sid)}<button>{r.esc(t(lang, "l_approve"))}</button></form>
@@ -257,6 +249,14 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     inc_cards, to_congratulate = [], 0
     for inc in cfg.get("incentives") or []:
         ok = [s for s in everyone if qualifies(s, inc, today)]
+        # Quien ya tiene los números pero no aparece, con el porqué: el líder no tiene que adivinarlo.
+        near = [(s, why) for s in everyone if s not in ok and (why := almost(s, inc, today))]
+        near_html = ""
+        if near:
+            lis = "".join(f'<li><b>{r.esc(s.name or s.alias)}</b>: {r.esc(", ".join(t(lang, "l_why_" + w) for w in why))}</li>'
+                          for s, why in near[:8])
+            near_html = (f'<p class="small muted" style="margin:8px 0 0">{r.esc(t(lang, "l_inc_almost", n=len(near)))}</p>'
+                         f'<ul class="near small">{lis}</ul>')
         sent = awards.get(inc["id"], set())
         pending = [s for s in ok if s.sid not in sent]
         to_congratulate += len(pending)
@@ -267,7 +267,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         inc_cards.append(f"""<div class="card" data-id="inc-{r.esc(inc["id"])}">
   <div class="spread"><h3 style="margin:0">{r.esc(inc["title"])}</h3><span class="pill">{r.esc(t(lang, "l_inc_qualified", n=len(ok)))}</span></div>
   <p class="small muted" style="margin:6px 0">{r.esc(_rule(lang, inc))}{" · " + r.esc(inc["reward"]) if inc.get("reward") else ""}</p>
-  <div class="row" style="gap:6px;margin:10px 0">{faces}</div>
+  <div class="row" style="gap:6px;margin:10px 0">{faces}</div>{near_html}
   <div class="row">{notify}
   <button type="button" class="ghost" data-edit="{r.esc(json.dumps(inc, ensure_ascii=False))}">{r.esc(t(lang, "l_inc_edit"))}</button>
   <form method="post" action="/leader/incentive/delete" data-act="inc-delete" data-name="{r.esc(inc["title"])}">{_hidden(csrf, id=inc["id"])}
@@ -330,7 +330,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   <div class="dlg-head"><h2 id="dlg-hist-t">{r.esc(t(lang, "l_history"))}</h2><button type="button" class="x" data-close aria-label="{r.esc(t(lang, "l_close"))}">×</button></div>
   <div class="dlg-body"><p class="muted" style="margin-top:0">{r.esc(t(lang, "l_history_help"))}</p>{hist_list}</div>
 </dialog>"""
-    # ---- imagen del grupo para redes: solo cifras, nada que identifique a nadie
+    # ---- imágenes para redes: las cifras no identifican a nadie; la de felicitación lleva nombres y lo avisa
     best = max((cached_streak(s, "visit", today)[0] for s in active if s.share_progress), default=0)
     group_img = {
         "colors": r.TILES, "group": cfg["group_name"], "title": t(lang, "img_g_title"),
@@ -342,16 +342,21 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         "stagesTitle": t(lang, "img_g_stages"),
         "stages": [[t(lang, f"l_stage{min(i, 3)}"), per_stage[i]] for i in range(len(per_stage))],
         "footer": t(lang, "img_g_footer"),
+        "champs": [[s.name or s.alias, int(s.badge_count or 0)] for s in named], "goal": cat.GOAL,
+        "texts": {k: t(lang, k) for k in ("i_c_many", "i_c_one_b", "i_c_many_b", "i_j_t", "i_j_b", "i_j_scan", "story_word")}
+        | {"one": t(lang, "i_c_one", name="{name}"), "more": t(lang, "i_c_more", n="{n}"), "everyone": t(lang, "l_img_everyone"),
+           "help": {"stats": t(lang, "l_img_help"), "champ": t(lang, "l_img_help_champ"), "join": t(lang, "l_img_help_join")}},
     }
     img_dialog = f"""<dialog id="dlg-img" aria-labelledby="dlg-img-t">
   <div class="dlg-head"><h2 id="dlg-img-t">{r.esc(t(lang, "l_img_title"))}</h2><button type="button" class="x" data-close aria-label="{r.esc(t(lang, "l_close"))}">×</button></div>
-  <div class="dlg-body">
-    <p class="muted" style="margin-top:0">{r.esc(t(lang, "l_img_help"))}</p>
-    <fieldset class="radios"><legend>{r.esc(t(lang, "l_img_fmt"))}</legend>
-      <label class="radio"><input type="radio" name="gfmt" value="story" checked><span>{r.esc(t(lang, "l_img_story"))}</span></label>
-      <label class="radio"><input type="radio" name="gfmt" value="post"><span>{r.esc(t(lang, "l_img_post"))}</span></label></fieldset>
-    <img id="g-img" class="preview" alt="{r.esc(t(lang, "l_img_alt"))}">
-    <button type="button" id="g-save">{r.esc(t(lang, "l_img_save"))}</button>
+  <div class="dlg-body"><div class="opts">
+    <div>{r.radios("ikind", t(lang, "l_img_what"), [("stats", t(lang, "l_k_stats")), ("champ", t(lang, "l_k_champ")), ("join", t(lang, "l_k_join"))])}
+    <div id="g-who-box" hidden><label for="g-who">{r.esc(t(lang, "l_img_who"))}</label><select id="g-who"></select></div></div>
+    <div>{r.radios("ifmt", t(lang, "l_img_fmt"), [("story", t(lang, "l_img_story")), ("post", t(lang, "l_img_post"))])}
+    <div style="height:18px"></div>{r.radios("itheme", t(lang, "img_theme"), [("dark", t(lang, "img_dark")), ("light", t(lang, "img_light"))])}</div></div>
+    <p class="small muted" id="g-help">{r.esc(t(lang, "l_img_help"))}</p>
+    <img id="g-img" class="shot" alt="{r.esc(t(lang, "l_img_alt"))}">
+    <button type="button" id="g-save" data-save>{icon("download")}{r.esc(t(lang, "l_img_save"))}</button>
   </div></dialog>"""
     ask_dialog = f"""<dialog id="dlg-ask" class="ask" aria-labelledby="ask-t"><div class="dlg-body">
   <h2 id="ask-t" style="margin-top:0;font-size:22px"></h2><p id="ask-b" class="muted"></p>
@@ -378,11 +383,11 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   {note}
   <div class="spread"><h1 style="margin:0">{r.esc(t(lang, "l_title"))}</h1>
   <div class="toolbar">
-    <button type="button" class="ghost" data-open="dlg-inc">{r.esc(t(lang, "l_btn_incentives"))}{congrats}</button>
-    <button type="button" class="ghost" data-open="dlg-phr">{r.esc(t(lang, "l_btn_phrases"))}</button>
-    <button type="button" class="ghost" data-open="dlg-hist">{r.esc(t(lang, "l_btn_history"))}</button>
-    <button type="button" class="ghost" data-open="dlg-img">{r.esc(t(lang, "l_img_btn"))}</button>
-    <a class="btn ghost" href="/leader/export.csv">{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{r.esc(t(lang, "l_logout"))}</a>
+    <button type="button" class="ghost" data-open="dlg-inc">{icon("gift")}{r.esc(t(lang, "l_btn_incentives"))}{congrats}</button>
+    <button type="button" class="ghost" data-open="dlg-phr">{icon("message")}{r.esc(t(lang, "l_btn_phrases"))}</button>
+    <button type="button" class="ghost" data-open="dlg-hist">{icon("clock")}{r.esc(t(lang, "l_btn_history"))}</button>
+    <button type="button" class="ghost" data-open="dlg-img">{icon("image")}{r.esc(t(lang, "l_img_btn"))}</button>
+    <a class="btn ghost" href="/leader/export.csv">{icon("download")}{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{icon("logout")}{r.esc(t(lang, "l_logout"))}</a>
   </div></div>
   {kpi_html}
   {invite_card}
@@ -397,57 +402,113 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     <div style="flex:3 1 240px"><label for="q">{r.esc(t(lang, "l_search"))}</label><input id="q" name="q" type="search" value="{r.esc(query)}" autocomplete="off"></div>
   </form>
   <p class="notice spread" id="stage-note" hidden><span></span><button type="button" class="ghost" id="stage-clear">{r.esc(t(lang, "l_show_all"))}</button></p>
+  {champs_html}
   {grid}
 </div></section>
 <footer class="band"><div class="wrap spread"><span>{r.esc(cfg["group_name"])} · {r.esc(t(lang, "not_official"))}</span>
 <form method="get" action="/leader" class="row"><label for="panel_lang" style="margin:0">{r.esc(t(lang, "l_lang"))}</label>
 <select id="panel_lang" name="lang" onchange="this.form.submit()" style="width:auto">{lang_opts}</select></form></div></footer>
 {inc_dialog}{phr_dialog}{hist_dialog}{img_dialog}{ask_dialog}
-<script id="g-data" type="application/json">{json.dumps(group_img, ensure_ascii=False).replace("</", "<\\/")}</script>
+<script id="g-data" data-part="g-data" type="application/json">{json.dumps(group_img, ensure_ascii=False).replace("</", "<\\/")}</script>
 <script id="l-texts" type="application/json">{json.dumps(texts, ensure_ascii=False).replace("</", "<\\/")}</script>
 <script>{LEADER_JS}{r.CANVAS_JS}{GROUP_JS}</script>"""
-    return r.page(lang=lang, title=t(lang, "l_title"), body=body)
+    return r.page(lang=lang, title=t(lang, "l_title"), body=body, head='<link rel="manifest" href="/panel.webmanifest">', app="panel")
 
 
 GROUP_JS = r"""
 (function () {
   var dlg = document.getElementById('dlg-img'); if (!dlg) return;
-  var D = JSON.parse(document.getElementById('g-data').textContent), K = window.bbbCanvas, fmt = 'story';
-  var img = document.getElementById('g-img');
-  function draw(top) {
-    var story = fmt === 'story', W = 1080, H = story ? 1920 : 1350;
-    var s = K.start(W, H, D.colors), x = s.x, L = 84, CW = 912, y = top || 0;
-    x.fillStyle = '#a9a9b8'; K.font(x, 600, 34); y = K.wrap(x, D.group, L, y, CW, 44) + 14;
-    x.fillStyle = '#ffffff'; K.font(x, 800, story ? 66 : 58); y = K.wrap(x, D.title, L, y, CW, story ? 76 : 66) + 10;
-    x.fillStyle = '#a9a9b8'; K.font(x, 500, 32); x.fillText(D.month, L, y); y += story ? 84 : 64;
-    var stats = D.stats.filter(function (st, i) { return i < 2 || st[0] > 0; });
-    var cw = (CW - 28) / 2, ch = story ? 216 : 178;
-    stats.forEach(function (st, i) {
-      var cx = L + (i % 2) * (cw + 28), cy = y + Math.floor(i / 2) * (ch + 28);
-      x.fillStyle = '#1c1c26'; K.box(x, cx, cy, cw, ch, 26); x.fill();
-      x.fillStyle = D.colors[[0, 1, 5, 2][i]]; K.font(x, 900, story ? 96 : 80); x.fillText(String(st[0]), cx + 30, cy + 24);
-      x.fillStyle = '#d6d6e0'; K.font(x, 600, 30); K.wrap(x, st[1], cx + 30, cy + (story ? 136 : 114), cw - 60, 38);
-    });
-    y += Math.ceil(stats.length / 2) * (ch + 28) + (story ? 40 : 22);
-    x.fillStyle = '#ffffff'; K.font(x, 700, story ? 44 : 38); x.fillText(D.stagesTitle, L, y); y += story ? 76 : 60;
-    var total = Math.max(1, D.members), bh = story ? 30 : 24;
-    D.stages.forEach(function (st, i) {
-      x.fillStyle = '#ffffff'; K.font(x, 600, story ? 34 : 30); x.fillText(st[0], L, y);
-      x.textAlign = 'right'; K.font(x, 800, story ? 34 : 30); x.fillText(String(st[1]), L + CW, y); x.textAlign = 'left';
-      y += story ? 52 : 44;
-      x.fillStyle = '#262630'; K.box(x, L, y, CW, bh, bh / 2); x.fill();
-      if (st[1]) { x.fillStyle = D.colors[[0, 1, 2, 5][i % 4]]; K.box(x, L, y, Math.max(bh, CW * st[1] / total), bh, bh / 2); x.fill(); }
-      y += bh + (story ? 42 : 30);
-    });
-    x.fillStyle = '#a9a9b8'; K.font(x, 500, 28); x.fillText(D.footer, L, y + 10); y += 50;
-    if (top == null) return draw(Math.max(story ? 170 : 70, (H - y) / 2 - (story ? 50 : 0)));
-    return s.c;
+  var K = window.bbbCanvas, L = 84, CW = 912, who = document.getElementById('g-who'), D;
+  function load() {  // el panel se repinta solo: los datos se leen cada vez que se abre la ventana
+    D = JSON.parse(document.getElementById('g-data').textContent);
+    var champ = dlg.querySelector('input[value=champ]');
+    champ.closest('label').hidden = !D.champs.length;
+    if (!D.champs.length && champ.checked) dlg.querySelector('input[value=stats]').checked = true;
+    var names = D.champs.map(function (c, i) { return new Option(c[0], i); });
+    if (names.length > 1) names.unshift(new Option(D.texts.everyone, 'all'));
+    who.replaceChildren.apply(who, names);
   }
-  function show() { img.src = draw().toDataURL('image/png'); }
-  dlg.querySelectorAll('input[name=gfmt]').forEach(function (r) { r.addEventListener('change', function () { fmt = r.value; show(); }); });
-  document.querySelectorAll('[data-open="dlg-img"]').forEach(function (b) { b.addEventListener('click', show); });
-  document.getElementById('g-save').addEventListener('click', function () { K.save(draw(), 'grupo-' + fmt + '.png'); });
-  window.bbbGroup = function (f) { fmt = f || fmt; return draw(); };  // para probarla
+  function write(s, weight, size, color, text, y, rows, lead) {
+    var x = s.x; size = K.fit(x, weight, size, text, CW, rows || 2); K.font(x, weight, size); x.fillStyle = color;
+    return K.wrap(x, text, L, y, CW, Math.round(size * (lead || 1.2)));
+  }
+  function group(s, y) { return write(s, 600, 34, s.p.mute, D.group, y, 2, 1.25); }
+
+  function stats(s, y, story) {
+    var x = s.x, p = s.p;
+    y = group(s, y) + 14;
+    y = write(s, 800, story ? 66 : 56, p.ink, D.title, y, 2, 1.15) + 10;
+    x.fillStyle = p.mute; K.font(x, 500, 32); x.fillText(D.month, L, y); y += story ? 84 : 60;
+    var list = D.stats.filter(function (st, i) { return i < 2 || st[0] > 0; });
+    var cw = (CW - 28) / 2, ch = story ? 216 : 172;
+    list.forEach(function (st, i) {
+      var cx = L + (i % 2) * (cw + 28), cy = y + Math.floor(i / 2) * (ch + 28);
+      x.fillStyle = p.panel; K.box(x, cx, cy, cw, ch, 26); x.fill();
+      x.fillStyle = s.num(D.colors[[0, 1, 5, 2][i]]); K.font(x, 900, story ? 96 : 76); x.fillText(String(st[0]), cx + 30, cy + 24);
+      x.fillStyle = p.soft; K.font(x, 600, story ? 30 : 28); K.wrap(x, st[1], cx + 30, cy + (story ? 136 : 106), cw - 60, story ? 38 : 32);
+    });
+    y += Math.ceil(list.length / 2) * (ch + 28) + (story ? 40 : 18);
+    x.fillStyle = p.ink; K.font(x, 700, story ? 44 : 36); x.fillText(D.stagesTitle, L, y); y += story ? 76 : 56;
+    var total = Math.max(1, D.members), bh = story ? 30 : 22;
+    D.stages.forEach(function (st, i) {
+      x.fillStyle = p.ink; K.font(x, 600, story ? 34 : 28); x.fillText(st[0], L, y);
+      x.textAlign = 'right'; K.font(x, 800, story ? 34 : 28); x.fillText(String(st[1]), L + CW, y); x.textAlign = 'left';
+      y += story ? 52 : 40;
+      x.fillStyle = p.empty; K.box(x, L, y, CW, bh, bh / 2); x.fill();
+      if (st[1]) { x.fillStyle = D.colors[[0, 1, 2, 5][i % 4]]; K.box(x, L, y, Math.max(bh, CW * st[1] / total), bh, bh / 2); x.fill(); }
+      y += bh + (story ? 42 : 26);
+    });
+    x.fillStyle = p.mute; K.font(x, 500, 28); x.fillText(D.footer, L, y + 10);
+    return y + 46;
+  }
+  function champ(s, y, story) {
+    var T = D.texts, one = who.value === 'all' ? null : D.champs[Number(who.value) || 0], x = s.x;
+    y = group(s, y) + (story ? 40 : 24);
+    y = K.cup(s, L, y, story ? 280 : 180) + (story ? 60 : 36);
+    y = write(s, 900, story ? 116 : 96, s.p.ink, one ? T.one.replace('{name}', one[0]) : T.i_c_many, y, 3, 1.05) + 24;
+    y = write(s, 500, 44, s.p.soft, one ? T.i_c_one_b : T.i_c_many_b, y, 3, 1.3) + (story ? 56 : 36);
+    if (one) {
+      y = K.tiles(s, D.colors, one[1], D.goal, L, y, story ? CW : 600) + 36;
+      return write(s, 700, 44, s.p.ink, one[1] + ' ' + T.story_word, y, 1);
+    }
+    var max = story ? 8 : 5, rows = D.champs.slice(0, D.champs.length > max ? max - 1 : max);
+    rows.forEach(function (c, i) {
+      x.fillStyle = D.colors[(i * 3) % 7]; K.box(x, L, y + 4, 44, 44, 8); x.fill();
+      x.textAlign = 'right'; x.fillStyle = s.p.mute; K.font(x, 800, 42); x.fillText(String(c[1]), L + CW, y + 4); x.textAlign = 'left';
+      x.fillStyle = s.p.ink; K.font(x, 700, K.fit(x, 700, 46, c[0], CW - 190, 1)); x.fillText(c[0], L + 72, y + 2);
+      y += story ? 84 : 72;
+    });
+    if (D.champs.length > rows.length) y = write(s, 600, 38, s.p.mute, T.more.replace('{n}', D.champs.length - rows.length), y + 4, 1);
+    return y;
+  }
+  function join(qr) {
+    return function (s, y, story) {
+      var T = D.texts, x = s.x, q = story ? 560 : 430;
+      y = group(s, y) + 24;
+      y = write(s, 900, story ? 92 : 76, s.p.ink, T.i_j_t, y, 4, 1.08) + 26;
+      y = write(s, 500, 42, s.p.soft, T.i_j_b, y, 4, 1.35) + (story ? 60 : 36);
+      x.fillStyle = '#ffffff'; K.box(x, L, y, q, q, 32); x.fill();
+      x.imageSmoothingEnabled = false; x.drawImage(qr, L + 14, y + 14, q - 28, q - 28);
+      return write(s, 700, 40, s.p.ink, T.i_j_scan, y + q + 30, 2);
+    };
+  }
+  function image(src) {
+    return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = no; i.src = src; });
+  }
+  function draw(kind, fmt, light) {
+    if (kind === 'join') return image('/leader/qr.png?' + Date.now()).then(function (qr) { return K.centered(fmt, D.colors, light, join(qr)); });
+    return K.centered(fmt, D.colors, light, kind === 'champ' ? champ : stats);
+  }
+  var show = K.studio(dlg, draw, 'grupo', function (kind) {
+    document.getElementById('g-who-box').hidden = kind !== 'champ';
+    document.getElementById('g-help').textContent = D.texts.help[kind];
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-open="dlg-img"]');
+    if (b) { load(); show(b.dataset.image || 'stats'); }
+  });
+  load();
+  window.bbbGroup = draw;  // para probarla
 })();
 """
 
@@ -528,6 +589,12 @@ LEADER_JS = r"""
       });
   }
   var fail = function (j) { toast((j && j.error && j.error.length > 8) ? j.error : T.l_t_error, { err: true }); refresh(); };
+
+  // Al abrir el panel se leen otra vez las badges de AWS. Si alguien ganó una, se repintan las partes.
+  (function () {
+    var c = $('input[name="csrf"]');
+    if (c) post('/leader/refresh', new URLSearchParams({ csrf: c.value })).then(function (j) { if (j.changed) refresh(); }).catch(function () {});
+  })();
 
   // Acciones con espera: se ven hechas al instante y llegan al servidor a los 6 s si no se deshacen.
   function later(key, url, data, hide, show, msg) {
@@ -691,7 +758,7 @@ def login(lang: str, cfg: dict, notice: str | None = None) -> str:
 <form method="post" action="/leader/login"><label for="email">{r.esc(t(lang, "f_email"))}</label>
 <input id="email" name="email" type="email" autocomplete="email" required><button style="margin-top:12px">{r.esc(t(lang, "l_title"))}</button></form>
 {r.web_tiles(21, decorative=True)}</div></main>"""
-    return r.page(lang=lang, title=t(lang, "l_title"), body=body)
+    return r.page(lang=lang, title=t(lang, "l_title"), body=body, head='<link rel="manifest" href="/panel.webmanifest">', app="panel")
 
 
 def _cell(value) -> str:

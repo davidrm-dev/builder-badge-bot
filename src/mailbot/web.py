@@ -22,7 +22,15 @@ from badgecore import streaks as sk
 from . import config, emails, leader, mailer, pages, progress, tokens
 from .i18n import LANGS, norm, t
 from .store import MAX_WAITING, Store
-from .sync import refresh_streak_cache, sync_badges
+from .sync import (
+    MAX_DECLARED,
+    apply_aws_progress,
+    aws_progress_from_badges,
+    declare_streaks,
+    refresh_stale,
+    refresh_streak_cache,
+    sync_badges,
+)
 
 log = logging.getLogger("mailbot.web")
 log.setLevel(logging.INFO)
@@ -268,11 +276,14 @@ def me_page(req: Req, notice: str | None = None) -> dict:
             t(lang, "welcome_body", count=st.badge_count, hour=f"{st.hour:02d}:00")
     elif req.query.get("bad_tz"):
         notice = t(lang, "me_bad_tz", tz=req.query["bad_tz"], current=st.tz)
+    elif req.query.get("streak"):
+        notice = t(lang, "me_streak_ok") if req.query["streak"] == "ok" else t(lang, "me_streak_bad", max=MAX_DECLARED)
     elif req.query.get("saved"):
         notice = t(lang, "me_saved")
     v = progress.for_student(store(), st)
     ext = tokens.make("ext", st.sid, v=int(st.ext_token_ver or 1))
-    return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice))
+    return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice,
+                         ext_latest=extension_version(), last_badge=store().last_badge(st.sid)))
 
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -301,7 +312,18 @@ def app_manifest(req: Req) -> dict:
     body = {"name": f"Coach · {c['group_name']}", "short_name": "Coach", "start_url": f"/go?t={token}&from=home",
             "scope": "/", "display": "browser", "background_color": "#0f0f14", "theme_color": "#0f0f14",
             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+    return {"statusCode": 200, "headers": {"content-type": "application/manifest+json", "cache-control": "no-store"},
+            "body": json.dumps(body, ensure_ascii=False)}
+
+
+def panel_manifest(req: Req) -> dict:
+    """Para que el panel del líder tenga su propio ícono al ponerlo en la pantalla de inicio."""
+    icons = [{"src": f"/panel-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
+             for n, p in ((192, "any"), (512, "any"), (512, "maskable"))]
+    body = {"name": f"Panel · {cfg()['group_name']}", "short_name": "Panel SBG", "start_url": "/leader", "scope": "/",
+            "display": "browser", "background_color": "#0f0f14", "theme_color": "#0f0f14", "icons": icons}
     return {"statusCode": 200, "headers": {"content-type": "application/manifest+json", "cache-control": "no-store"},
             "body": json.dumps(body, ensure_ascii=False)}
 
@@ -401,6 +423,19 @@ def me_sync(req: Req) -> dict:
     return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&saved=1")
 
 
+def me_streak(req: Req) -> dict:
+    """La persona escribe los días que ya llevaba en Builder Center antes de usar el coach."""
+    st = _student(req)
+    if not st:
+        return html(pages.message(req.lang, cfg(), t(req.lang, "bad_link"), ""), 400)
+    raw = {m: req.param(m).strip() for m in ("visit", "like")}
+    raw = {m: v for m, v in raw.items() if v}
+    ok = bool(raw) and all(v.isascii() and v.isdigit() and 0 < int(v[:6]) <= MAX_DECLARED for v in raw.values())
+    if ok:
+        declare_streaks(store(), st, {m: int(v) for m, v in raw.items()})
+    return redirect(f"/me?t={urllib.parse.quote(req.param('t'))}&streak={'ok' if ok else 'no'}")
+
+
 def me_ext(req: Req) -> dict:
     st = _student(req)
     if st:
@@ -462,14 +497,29 @@ def ext_checkin(req: Req) -> dict:
     except ValueError:
         body = {}
     task = body.get("task")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    # Versión (la mandan la 1.5 y las siguientes) y última señal: la página y el panel cuentan qué está pasando.
+    seen = {"ext_seen": now, "ext_version": re.sub(r"[^0-9.]", "", req.headers.get("x-bbb-version", ""))[:12]}
+    if task == "sync":  # las rachas reales que la extensión leyó del perfil de Builder Center
+        streaks = body.get("streaks") if isinstance(body.get("streaks"), dict) else {}
+        streaks = {**streaks, **aws_progress_from_badges(body.get("badges"))}
+        apply_aws_progress(store(), st, streaks)
+        counts = {m: int(i["count"]) for m, i in streaks.items()
+                  if isinstance(i, dict) and str(i.get("count", "")).isdigit() and int(i["count"]) <= 400}
+        store().update(st.sid, aws_sync_at=now, aws_streaks=json.dumps(counts), **seen)
+        v = progress.for_student(store(), st)
+        return jsonr({"ok": True, "count": v.count, "today": dict(v.daily), "week": dict(v.weekly),
+                      "streaks": {s.metric: s.current for s in v.streaks}, "aws": counts,
+                      "verified": bool(st.verified)})
     if task not in ("visit", "like", "read"):
         return jsonr({"ok": False, "error": "task"}, 400)
     added = store().add_checkin(st.sid, sk.utc_today(), task, source="ext")
+    store().update(st.sid, **seen)
     if added:
         refresh_streak_cache(store(), st)
     v = progress.for_student(store(), st)
-    return jsonr({"ok": True, "added": added, "count": v.count,
-                  "today": dict(v.daily), "streaks": {s.metric: s.current for s in v.streaks if not s.weekly},
+    return jsonr({"ok": True, "added": added, "count": v.count, "today": dict(v.daily), "week": dict(v.weekly),
+                  "streaks": {s.metric: s.current for s in v.streaks}, "verified": bool(st.verified),
                   "cutoff_utc": "00:00"})
 
 
@@ -546,6 +596,14 @@ def leader_page(req: Req, notice: str | None = None) -> dict:
                                  join_mode=c.get("join_mode", "approval"), history=store().history()), cookies=cookies)
 
 
+def leader_refresh(req: Req) -> dict:
+    """El panel lo pide al abrirse: las badges se leen de AWS una vez al día con el correo, y alguien pudo ganar otra."""
+    _who, bad = _guard(req)
+    if bad:
+        return bad
+    return _reply(req, "/leader", changed=refresh_stale(store(), store().students()))
+
+
 def leader_login(req: Req) -> dict:
     c = cfg()
     lang = _leader_lang(req, c)
@@ -587,6 +645,15 @@ def _extension_dir() -> Path | None:
         if (d / "manifest.json").is_file():
             return d
     return None
+
+
+def extension_version() -> str:
+    """La versión de la extensión que sirve este coach (para avisar a quien tenga una vieja)."""
+    folder = _extension_dir()
+    try:
+        return json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["version"] if folder else ""
+    except (OSError, ValueError, KeyError):
+        return ""
 
 
 def extension_zip(req: Req) -> dict:
@@ -771,15 +838,18 @@ ROUTES = {
     ("GET", "/go"): go_page, ("POST", "/go"): go_post,
     ("GET", "/app"): app_page, ("GET", "/app.webmanifest"): app_manifest,
     ("GET", "/icon-180.png"): lambda req: _png("icon-180.png"), ("GET", "/icon-192.png"): lambda req: _png("icon-192.png"),
-    ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"),
+    ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"), ("GET", "/favicon.ico"): lambda req: _png("icon-192.png"),
+    ("GET", "/panel-180.png"): lambda req: _png("panel-180.png"), ("GET", "/panel-192.png"): lambda req: _png("panel-192.png"),
+    ("GET", "/panel-512.png"): lambda req: _png("panel-512.png"), ("GET", "/panel.webmanifest"): panel_manifest,
     ("GET", "/privacidad"): privacy, ("GET", "/extension.zip"): extension_zip,
     ("GET", "/me"): me_page, ("POST", "/me/check"): me_check, ("POST", "/me/prefs"): me_prefs,
-    ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/ext"): me_ext,
+    ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/streak"): me_streak, ("POST", "/me/ext"): me_ext,
     ("POST", "/me/verify"): me_verify, ("POST", "/me/delete"): me_delete,
     ("GET", "/me/delete"): me_delete_confirm, ("POST", "/me/delete/confirm"): me_delete_confirm,
     ("GET", "/u"): unsubscribe, ("POST", "/u"): unsubscribe,
     ("POST", "/api/checkin"): ext_checkin, ("OPTIONS", "/api/checkin"): ext_checkin,
-    ("GET", "/leader"): leader_page, ("POST", "/leader/login"): leader_login, ("GET", "/leader/auth"): leader_auth,
+    ("GET", "/leader"): leader_page, ("POST", "/leader/login"): leader_login,
+    ("POST", "/leader/refresh"): leader_refresh, ("GET", "/leader/auth"): leader_auth,
     ("GET", "/leader/logout"): leader_logout, ("GET", "/leader/export.csv"): leader_export,
     ("GET", "/leader/qr.png"): leader_qr,
     ("POST", "/leader/phrases"): leader_phrases, ("POST", "/leader/incentive"): leader_incentive,

@@ -5,7 +5,7 @@ estar. Cada punto dice qué pasa hoy y qué haría. Verificado contra el código
 
 **Prioridad:** 🔴 bloquea abrirlo al público · 🟠 arreglar pronto · 🟢 mejora · ✅ ya arreglado (con prueba en `tests/test_public.py`).
 
-Quedan abiertos: cambiar correo o alias, avisar del rebote al estudiante, paginar el panel, el despliegue real en AWS, los tres IDs de badges sin verificar y poner al día el bot de Telegram.
+Quedan abiertos: cambiar correo o alias, avisar del rebote al estudiante, paginar el panel, los tres IDs de badges sin verificar y poner al día el bot de Telegram.
 
 ## Estudiante
 
@@ -55,7 +55,7 @@ Quedan abiertos: cambiar correo o alias, avisar del rebote al estudiante, pagina
 ## Fuera de la app
 
 - ✅ **Falta una página pública de privacidad.** `docs/PRIVACIDAD.md` existe, pero no se sirve. Una app pública la necesita, y AWS la pide al aprobar el envío de correos en SES.
-- 🔴 **Nunca se desplegó en una cuenta real de AWS:** falta probar el envío por SES, DKIM y la salida del sandbox.
+- ✅ **Despliegue real:** al 28 de diciembre de 2026 hay un grupo en producción, con el dominio verificado en SES, fuera del sandbox y sin errores en los registros de los últimos tres días.
 - ✅ **La extensión acepta `localhost`.** Sirve para probar, pero en la Chrome Web Store un permiso a localhost llama la atención. Conviene separar la versión de desarrollo de la publicada.
 - 🟠 **El bot de Telegram tiene el mismo problema de alias en mayúsculas** y no conoce los dos IDs nuevos de badges.
 - 🟢 **Faltan por verificar tres IDs de badges:** `poll_4w`, `like_45` y `follow_50`.

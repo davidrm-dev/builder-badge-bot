@@ -62,7 +62,7 @@ Cada vez le avisa al coach de tu grupo qué tarea hiciste, y tus rachas quedan a
 
 Cómo conectarla: abre tu página «Mi avance» del coach (el enlace de tu correo) y toca «Conectar la extensión». No hay que copiar códigos.
 
-Privacidad: solo envía el nombre de la tarea («visit», «read» o «like») y tu código de conexión, y solo a la dirección del coach de tu grupo. Nunca envía lo que lees, tus comentarios ni datos de otras personas. Solo corre en builder.aws.com y en la página del coach.
+Privacidad: solo envía el nombre de la tarea («visit», «read» o «like»), cuántos días llevan tus rachas de visitas y likes en AWS (una vez al día) y tu código de conexión, y solo a la dirección del coach de tu grupo. Nunca envía lo que lees, tus comentarios ni datos de otras personas. Solo corre en builder.aws.com y en la página del coach.
 
 La hace la comunidad de AWS Student Builder Groups. No es un producto de Amazon Web Services ni está afiliada a AWS.
 
@@ -92,7 +92,7 @@ Each time it tells your group's coach which task you did, so your streaks stay u
 
 How to connect it: open your coach's "My progress" page (the link in your email) and click "Connect the extension". No codes to copy.
 
-Privacy: it only sends the task name ("visit", "read" or "like") and your connection code, and only to your group's coach address. It never sends what you read, your comments or anyone else's data. It only runs on builder.aws.com and on your coach page.
+Privacy: it only sends the task name ("visit", "read" or "like"), how many days your AWS visit and like streaks have (once a day) and your connection code, and only to your group's coach address. It never sends what you read, your comments or anyone else's data. It only runs on builder.aws.com and on your coach page.
 
 Made by the AWS Student Builder Group community. Not an Amazon Web Services product and not affiliated with AWS.
 
@@ -116,7 +116,7 @@ Llevar las rachas de AWS Builder Center del estudiante en el coach de badges de 
 | Permiso | Justificación |
 | --- | --- |
 | `storage` | Guarda en el navegador la dirección del coach del grupo, el código de conexión del estudiante y qué tareas ya se enviaron hoy, para no repetirlas. |
-| `https://builder.aws.com/*` | El script de contenido corre solo en Builder Center para detectar la visita con sesión iniciada, la lectura de un artículo (30 s) y el clic en «Me gusta». No lee ni envía el contenido de la página. |
+| `https://builder.aws.com/*` | Los scripts de contenido corren solo en Builder Center. Uno detecta la visita con sesión iniciada, la lectura de un artículo (30 s) y el clic en «Me gusta». Otro (`progress.js`, en el mundo de la página) lee una vez al día el avance del propio usuario en sus badges de racha, como lo hace su perfil, para que la racha del coach coincida con la de AWS. No lee ni envía el contenido de la página, y la sesión no sale de la página. |
 | `https://*.on.aws/*` | Cada grupo despliega su propio coach en su cuenta de AWS, en una dirección de AWS Lambda (`<id>.lambda-url.<región>.on.aws`) que no se conoce de antemano. El permiso deja enviar la tarea a la dirección que el estudiante conectó y mostrar el botón «Conectar la extensión» en su página del coach. Chrome no permite un comodín en medio del dominio, por eso no puede ser más estrecho; el código solo actúa en direcciones `*.lambda-url.*.on.aws`. |
 | `http://localhost/*`, `http://127.0.0.1/*` (opcionales) | Solo para quien prueba el coach en su computador (`scripts/local.py`). Se piden al conectarse a una dirección local y no vienen activados. |
 
@@ -124,7 +124,7 @@ Llevar las rachas de AWS Builder Center del estudiante en el coach de badges de 
 
 **Uso de datos** (*Data usage*). Marca:
 
-- **Actividad del usuario** (*User activity*): se detecta el clic en «Me gusta» y que se abrió Builder Center o un artículo. Solo se envía el nombre de la tarea.
+- **Actividad del usuario** (*User activity*): se detecta el clic en «Me gusta» y que se abrió Builder Center o un artículo, y se lee el avance del propio usuario en sus badges de racha. Solo se envían el nombre de la tarea y los días de racha.
 - **Información de autenticación** (*Authentication information*): el código de conexión con el coach del grupo.
 
 Y las tres certificaciones:

@@ -185,3 +185,113 @@ def test_auto_adjust_to_weekly_after_10_idle_days(aws, fake_api, outbox):
     html = next(outbox.glob("*-daily.html")).read_text(encoding="utf-8")
     assert "Llevabas 10 días sin marcar nada" in html
     assert Store().get(st.sid).auto_weekly is False  # el aviso sale una sola vez
+
+
+def test_streak_started_before_joining_can_be_typed_in(aws, fake_api, outbox):
+    """Entró con 28 días de visitas en AWS: el coach decía 1/30 y prometía la badge un mes después."""
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import progress, tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    t, today = tokens.make("me", st.sid), sk.utc_today()
+
+    def visit():
+        return next(s for s in progress.for_student(Store(), Store().get(st.sid)).streaks if s.metric == "visit")
+
+    def post(**form):
+        return web.handler(event("POST", "/me/streak", form={"t": t, **form}), None)["headers"]["location"]
+
+    web.handler(event("POST", "/me/check", form={"t": t, "task": "visit"}), None)
+    assert (visit().current, visit().eta) == (1, today + timedelta(days=6))
+    web.handler(event("POST", "/me/sync", form={"t": t}), None)
+    assert visit().current == 1  # "Revisar badges" no toca los días
+
+    assert "streak=ok" in post(visit="28", like="")
+    assert (visit().current, visit().goal, visit().eta) == (28, 30, today + timedelta(days=2))
+    saved = Store().get(st.sid)
+    assert (saved.streak_visit, saved.last_checkin) == (28, today.isoformat())
+
+    post(visit="20")  # se equivocó y corrige hacia abajo
+    assert visit().current == 20
+    for bad in ("0", "-3", "121", "abc", ""):
+        assert "streak=no" in post(visit=bad)
+    assert visit().current == 20
+    assert web.handler(event("POST", "/me/streak", form={"t": t + "x", "visit": "5"}), None)["statusCode"] == 400
+
+
+def test_typed_streak_does_not_mark_today_as_done(aws, fake_api, outbox):
+    from badgecore import streaks as sk
+    from mailbot import tokens, web
+    from mailbot.store import Store
+    from mailbot.sync import apply_aws_progress
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    web.handler(event("POST", "/me/streak", form={"t": tokens.make("me", st.sid), "like": "82"}), None)
+    assert sk.utc_today() not in Store().checkins(st.sid)["like"]
+    assert Store().get(st.sid).streak_like == 82
+    # La cuenta real que lee la extensión manda sobre la escrita a mano.
+    apply_aws_progress(Store(), Store().get(st.sid), {"like": {"count": 28, "day": sk.utc_today().isoformat()}})
+    assert Store().get(st.sid).streak_like == 28
+
+
+def test_extension_brings_in_a_running_streak(aws, fake_api, outbox):
+    """Lo que manda la 1.5: el avance de cada badge. Quien ya llevaba 28 días queda en 28, no en 1."""
+    import json
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import progress, tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    today = sk.utc_today()
+    auth = {"authorization": f"Bearer {tokens.make('ext', st.sid, v=1)}", "x-bbb-version": "1.5.1"}
+    badges = [{"id": f"activity_badge.visitor.streak.{n}day", "count": 28, "day": (today - timedelta(days=1)).isoformat()}
+              for n in (30, 45, 90)]
+    for body in ({"task": "sync", "badges": badges}, {"task": "visit"}):
+        resp = web.handler(event("POST", "/api/checkin", headers=auth, body=json.dumps(body)), None)
+        assert json.loads(resp["body"])["ok"]
+    saved = Store().get(st.sid)
+    visit = next(s for s in progress.for_student(Store(), saved).streaks if s.metric == "visit")
+    assert (visit.current, visit.goal, visit.eta) == (29, 30, today + timedelta(days=1))
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert "1.5.1" in page and 'id="bbb-pull"' in page
+
+
+def test_panel_refreshes_badges_won_after_the_daily_sync(aws, fake_api, outbox):
+    """Alguien ganó su badge 20 por la tarde y el panel siguió en 19 hasta el correo del día siguiente."""
+    import re
+
+    from badgecore import builder_api as api
+    from mailbot import scheduler, tokens, web
+    from mailbot.store import Store
+    from mailbot.sync import sync_badges
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    sync_badges(Store(), Store().get(st.sid))
+    before = Store().get(st.sid).badge_count
+    fake_api["badges"].append(api.AwardedBadge("activity_badge.featured.poll.streak.week", "Poll Regular", "", 1.8e12))
+
+    session = tokens.make("session", "lider@tugrupo.org")
+    cookies = [f"bbb_s={session}"]
+
+    def refresh(csrf):
+        return web.handler(event("POST", "/leader/refresh", form={"csrf": csrf}, cookies=cookies, headers={"x-bbb": "1"}), None)
+
+    csrf = tokens.csrf(session)
+    assert refresh("falso")["statusCode"] == 403
+    assert json.loads(refresh(csrf)["body"])["changed"] == 0  # se leyó hace menos de 10 minutos
+    Store().update(st.sid, last_sync="2026-12-19T00:00:00+00:00")
+    assert json.loads(refresh(csrf)["body"])["changed"] == 1
+    assert Store().get(st.sid).badge_count == before + 1
+    # Leerla desde el panel no le quita el aviso de "Badge nueva" en su correo, y sale una sola vez.
+    scheduler.run(datetime(2026, 12, 21, 13, 5, tzinfo=UTC))
+    assert re.search("Poll Regular", next(outbox.glob("*-daily.html")).read_text(encoding="utf-8"))
+    assert not Store().get(st.sid).news

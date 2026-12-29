@@ -6,7 +6,7 @@
   "milestones": [
     {"badges": 7,  "reward": {"es": "$10 en créditos AWS", "en": "$10 in AWS credits", "pt": "US$10 em créditos AWS"}},
     {"badges": 14, "reward": {"es": "$20 más en créditos AWS", "en": "$20 more in AWS credits", "pt": "mais US$20 em créditos AWS"}},
-    {"badges": 21, "reward": {"es": "voucher de $100 para AWS Certified Cloud Practitioner", "en": "a $100 voucher for AWS Certified Cloud Practitioner", "pt": "voucher de US$100 para o AWS Certified Cloud Practitioner"}}
+    {"badges": 21, "reward": {"es": "un voucher de $100 para AWS Certified Cloud Practitioner", "en": "a $100 voucher for AWS Certified Cloud Practitioner", "pt": "um voucher de US$100 para o AWS Certified Cloud Practitioner"}}
   ],
   "links": {
     "home": "https://builder.aws.com/",
@@ -85,7 +85,7 @@
              "en": "Publish one article per UTC week for 4 weeks. Short and practical is fine.",
              "pt": "Publique um artigo por semana UTC, 4 semanas seguidas. Curto e prático vale."}},
     {"key": "poll_4w", "name": "4-Week Poll Vote Streak", "phase": 3, "category": "streak", "metric": "poll_week", "target": 4,
-     "api_ids": [], "verified": false, "link": "home", "aliases": ["4 Votes in 4 Weeks", "4-Week Featured Poll Streak"],
+     "api_ids": ["activity_badge.featured.poll.streak.week"], "link": "home", "aliases": ["4 Votes in 4 Weeks", "4-Week Featured Poll Streak"],
      "how": {"es": "Vota en una encuesta destacada cada semana UTC, 4 semanas seguidas.",
              "en": "Vote in a featured poll every UTC week, 4 weeks in a row.",
              "pt": "Vote em uma enquete em destaque toda semana UTC, 4 semanas seguidas."}},

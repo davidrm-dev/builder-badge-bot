@@ -285,7 +285,7 @@ def test_dashboard_shows_stages_dialogs_and_no_native_confirm(aws, fake_api, box
     cookie, _ = _leader()
     board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
     assert "Cuántos van en cada tramo" in board and "Todavía sin premio" in board and "0 a 6 badges" in board
-    assert "1 persona" in board and "Completaron las 21" in board
+    assert "1 persona" in board and "Llegaron a 21 o más" in board
     for dlg in ("dlg-inc", "dlg-phr", "dlg-hist", "dlg-ask"):
         assert f'id="{dlg}"' in board
     assert "confirm(" not in board  # nada de ventanas nativas del navegador
@@ -465,12 +465,13 @@ def test_more_than_21_badges_does_not_break(aws, fake_api, box, mode):
     st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
     assert st.badge_count == 24
     page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
-    assert "las 21 de los premios y 3 más" in page and 'aria-label="24/24"' in page and '"count": 24' in page
+    assert "badges: pasaste la meta de 21" in page and 'aria-label="24"' in page and '"count": 24' in page
+    assert 'id="logro"' in page and '"kinds": ["done", "progress"' in page  # su vista destacada y su imagen
     cookie, _ = _leader()
     board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
-    assert "21/21 +3" in board and 'id="dlg-img"' in board and '"img_g_members"' not in board
-    data = json.loads(board.split('<script id="g-data" type="application/json">')[1].split("</script>")[0])
-    assert data["stats"][1][0] == 24 and data["stages"][-1][1] == 1  # cuenta en "completaron las 21"
+    assert "24 badges" in board and "24/21" not in board and 'id="dlg-img"' in board and '"img_g_members"' not in board
+    data = json.loads(board.split('<script id="g-data" data-part="g-data" type="application/json">')[1].split("</script>")[0])
+    assert data["stats"][1][0] == 24 and data["stages"][-1][1] == 1  # cuenta en "llegaron a 21 o más"
     assert "@" not in json.dumps(data["stats"])  # solo cifras
 
 
@@ -517,3 +518,196 @@ def test_aws_streak_badge_confirms_the_days_in_the_coach(aws, fake_api, box, mod
     days = Store().checkins(st.sid)["visit"]
     assert len(days) == 7 and max(days) == yesterday.date()
     assert web.store().get(st.sid).streak_visit == 7
+
+
+def test_extension_sync_brings_the_real_aws_streak(aws, fake_api, box, mode):
+    """La extensión lee en Builder Center "81 de 90 días" y el coach queda con esa misma racha."""
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import tokens, web
+    from mailbot.store import Store
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    auth = {"authorization": "Bearer " + tokens.make("ext", st.sid, v=1), "content-type": "application/json"}
+    today = sk.utc_today()
+
+    def sync(streaks):
+        return web.handler(event("POST", "/api/checkin", headers=auth,
+                                 body=json.dumps({"task": "sync", "streaks": streaks})), None)
+
+    resp = json.loads(sync({"visit": {"count": 81, "day": today.isoformat()},
+                            "like": {"count": 40, "day": (today - timedelta(days=1)).isoformat()}})["body"])
+    assert resp["ok"] and resp["streaks"]["visit"] == 81 and resp["streaks"]["like"] == 40
+    days = Store().checkins(st.sid)["visit"]
+    assert len(days) == 81 and min(days) == today - timedelta(days=80)
+    assert web.store().get(st.sid).last_checkin == today.isoformat()
+    # repetir no duplica, y una cuenta vieja o absurda no cambia nada
+    sync({"visit": {"count": 81, "day": today.isoformat()}})
+    sync({"visit": {"count": 500, "day": today.isoformat()}, "like": {"count": 9, "day": "2020-01-01"}})
+    assert len(Store().checkins(st.sid)["visit"]) == 81 and len(Store().checkins(st.sid)["like"]) == 40
+    # una badge vieja había marcado días de una racha anterior, sin hueco: AWS dice 81, el coach no puede decir 90
+    for i in range(81, 90):
+        Store().add_checkin(st.sid, today - timedelta(days=i), "visit", source="aws")
+    resp = json.loads(sync({"visit": {"count": 81, "day": today.isoformat()}})["body"])
+    assert resp["streaks"]["visit"] == 81
+    assert today - timedelta(days=81) not in Store().checkins(st.sid)["visit"]
+    # lo que la persona marcó ella misma no se borra
+    Store().add_checkin(st.sid, today - timedelta(days=81), "visit", source="ext")
+    sync({"visit": {"count": 81, "day": today.isoformat()}})
+    assert today - timedelta(days=81) in Store().checkins(st.sid)["visit"]
+    bad = web.handler(event("POST", "/api/checkin", headers={"authorization": "Bearer roto"},
+                            body=json.dumps({"task": "sync", "streaks": {}})), None)
+    assert bad["statusCode"] == 401
+
+
+# --------------------------------------------------------------------------- solicitudes sin confirmar
+def _email_item(store, email):
+    from mailbot.store import email_hash
+
+    return store.table.get_item(Key={"pk": f"EMAIL#{email_hash(email)}", "sk": "SID"}).get("Item")
+
+
+def test_resubmitting_with_another_alias_keeps_the_last_one(aws, fake_api, box, mode):
+    """Quien se equivoca de alias y reenvía el formulario se queda con el corregido, sin duplicar correos."""
+    from mailbot import web
+
+    mode("open")
+    code = _code()
+    assert _join(code, "ana@uni.test", "otrapersona")["statusCode"] == 200
+    sid = web.store().sid_for_email("ana@uni.test")
+    assert _join(code, "ana@uni.test", "anaok")["statusCode"] == 200
+    st = web.store().get(sid)
+    assert web.store().sid_for_email("ana@uni.test") == sid
+    assert (st.alias, st.bp_id) == ("anaok", "bp-anaok")
+    assert len(_mails(box, "confirm")) == 1  # el freno de 10 minutos sigue valiendo aunque cambie el alias
+    _confirm(box)
+    assert web.store().get(sid).status == "active"
+    # ya confirmada, reenviar el formulario con otro alias no le cambia nada
+    _join(code, "ana@uni.test", "intruso")
+    assert web.store().get(sid).alias == "anaok"
+
+
+def test_email_index_expires_only_while_pending(aws, fake_api, box, mode):
+    """Si nadie confirma, el índice del correo vence con el registro; al confirmar deja de vencer."""
+    from mailbot import web
+
+    for how, final in (("open", "active"), ("approval", "awaiting")):
+        mode(how)
+        email = f"{how}@uni.test"
+        _join(_code(), email, f"alias{how}")
+        assert _email_item(web.store(), email)["ttl"] > datetime.now(UTC).timestamp()
+        _confirm(box)
+        sid = web.store().sid_for_email(email)
+        assert web.store().get(sid).status == final
+        assert "ttl" not in _email_item(web.store(), email)
+
+
+def test_one_badge_left_is_singular():
+    from mailbot.i18n import t
+
+    assert t("es", "next_ms_1", reward="x") == "Te falta 1 para x."
+    assert t("pt", "next_ms_1", reward="x") == "Falta 1 para x."
+
+
+def test_one_day_is_singular():
+    from mailbot.i18n import day_unit
+
+    assert [day_unit(lang, 1) for lang in ("es", "en", "pt")] == ["día", "day", "dia"]
+    assert [day_unit(lang, n) for lang, n in (("es", 0), ("en", 2), ("pt", 30))] == ["días", "days", "dias"]
+
+
+def _award(ids):
+    from badgecore import builder_api as api
+    from badgecore import catalog as cat
+
+    return [api.AwardedBadge(cat.BY_KEY[k].api_ids[0], cat.BY_KEY[k].name, "x", 1.7e12) for k in ids]
+
+
+def test_retired_badges_are_kept_and_explained(aws, fake_api, box, mode):
+    """20 vigentes y 4 retiradas: AWS las deja en el perfil, así que cuentan y la página dice de dónde salen."""
+    from badgecore import catalog as cat
+    from mailbot import tokens, web
+
+    mode("open")
+    core = [b.key for b in cat.CORE if b.key != "poll_4w" and b.api_ids]
+    old = ["comment_7", "comment_30", "conversation_starter", "valued_creator"]
+    fake_api["badges"] = _award(core + old)
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    assert cat.mix(st.badge_count, st.badge_keys) == (len(core), [cat.BY_KEY[k] for k in sorted(old)], 0)
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert f"{len(core)} vigentes · 4 que AWS retiró y conservas" in page and "Valued Creator" in page
+    assert "Poll" in page  # lo que todavía puede ganar sigue saliendo
+
+
+def test_below_21_there_is_no_champion_view(aws, fake_api, box, mode):
+    from mailbot import tokens, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', sid)}"), None)["body"]
+    assert 'id="logro"' not in page and '"kinds": ["progress"' in page and "que AWS retiró" not in page
+    # la extensión se explica antes de instalarla, y no usarla es una opción a la vista
+    assert "Demo funcional" in page and "Chrome Web Store" in page and 'id="ext-safe"' in page
+    assert 'href="#manual"' in page and 'id="manual"' in page
+
+
+def test_nothing_left_shows_no_empty_sections(aws, fake_api, box, mode):
+    from badgecore import catalog as cat
+    from mailbot import tokens, web
+
+    mode("open")
+    fake_api["badges"] = _award([b.key for b in cat.ALL if b.api_ids])
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', sid)}"), None)["body"]
+    assert "No te queda nada pendiente" in page and "Tus rachas" not in page and "La siguiente que te conviene" not in page
+
+
+def test_congratulation_image_leaves_out_private_progress(aws, fake_api, box, mode):
+    from badgecore import catalog as cat
+    from mailbot import web
+
+    mode("open")
+    fake_api["badges"] = _award([b.key for b in cat.CORE if b.api_ids] + ["comment_7", "comment_30"])
+    for email, alias in (("ana@uni.edu", "anap"), ("beto@uni.edu", "beto")):
+        _join(None, email, alias)
+    for sid, share in zip([web.store().sid_for_email(e) for e in ("ana@uni.edu", "beto@uni.edu")], (True, False), strict=True):
+        web.store().update(sid, status="active", share_progress=share, badge_count=22, name="Ana P" if share else "Beto Q")
+    cookie, _ = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    data = json.loads(board.split('<script id="g-data" data-part="g-data" type="application/json">')[1].split("</script>")[0])
+    assert data["champs"] == [["Ana P", 22]]
+    assert board.count('pill gold21') == 2  # en el panel sí se destacan ambos
+
+
+def test_every_page_has_an_icon_and_the_panel_its_own(aws):
+    from mailbot import web
+
+    assert 'href="/icon-192.png"' in web.handler(event("GET", "/privacidad"), None)["body"]
+    assert 'href="/panel-192.png"' in web.handler(event("GET", "/leader"), None)["body"]
+    for path in ("/favicon.ico", "/icon-180.png", "/panel-180.png", "/panel-192.png", "/panel-512.png"):
+        res = web.handler(event("GET", path), None)
+        assert res["statusCode"] == 200 and res["headers"]["content-type"] == "image/png", path
+    icons = json.loads(web.handler(event("GET", "/panel.webmanifest"), None)["body"])["icons"]
+    assert {i["src"] for i in icons} == {"/panel-192.png", "/panel-512.png"}
+
+
+def test_reaching_21_gets_a_celebration_in_the_email():
+    from badgecore import catalog as cat
+    from mailbot import emails, progress
+    from mailbot.store import Student
+
+    st = Student(sid="s1", email="a@b.co", alias="anap", bp_id="b", name="Ana P", badge_count=22, badge_keys=[])
+    cfg = {"group_name": "G", "leader_name": "L", "leader_phrases": []}
+    subject, html, text = emails.daily(st, progress.build({}, st), cfg, "https://x", new_badges=[], new_milestones=[cat.MILESTONES[-1]])
+    assert subject.startswith("22 badges ·") and "¡Lo lograste, Ana!" in html and "#logro" in html and "22 de 21" not in html
+    assert "¡Lo lograste, Ana!" in text

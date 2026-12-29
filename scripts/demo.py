@@ -19,9 +19,9 @@ from mailbot.sync import refresh_streak_cache
 
 # (nombre, badges, racha de visitas, días desde la última visita, comparte avance, estado, mes de ingreso)
 PEOPLE = [
-    ("Valentina Ríos", 21, 47, 0, True, "active", "2026-10"),
-    ("Santiago Herrera", 15, 33, 0, True, "active", "2026-10"),
-    ("Camila Duarte", 13, 12, 1, True, "active", "2026-11"),  # en riesgo: entró ayer, hoy no
+    ("Valentina Ríos", 24, 47, 0, True, "active", "2026-10"),
+    ("Santiago Herrera", 21, 33, 0, True, "active", "2026-10"),
+    ("Claudia Duarte", 13, 12, 1, True, "active", "2026-11"),  # en riesgo: entró ayer, hoy no
     ("Mateo Salazar", 9, 8, 0, False, "active", "2026-11"),  # avance privado
     ("Isabella Cárdenas", 8, 6, 1, True, "active", "2026-11"),
     ("Sebastián Mora", 7, 7, 0, True, "active", "2026-11"),
@@ -40,6 +40,7 @@ CONFIG = {"group_slug": "demo", "group_name": "AWS Student Builder Group Univers
           "leader_alias": "", "sender_name": "Coach de badges · SBG Demo"}
 
 _badges_by_bp: dict[str, list[api.AwardedBadge]] = {}
+_names: dict[str, str] = {}
 
 
 def _alias(name: str) -> str:
@@ -49,7 +50,8 @@ def _alias(name: str) -> str:
 
 def _awarded(count: int) -> list[api.AwardedBadge]:
     out = []
-    for b in sorted(cat.CORE, key=lambda b: b.phase)[:count]:
+    # Pasadas las 21 vigentes, las retiradas: quien las ganó antes de diciembre de 2026 las conserva.
+    for b in [*sorted(cat.CORE, key=lambda b: b.phase), *(b for b in cat.ALL if b.retired)][:count]:
         out.append(api.AwardedBadge(b.api_ids[0] if b.api_ids else f"demo.{b.key}", b.name, b.category, 1.79e9))
     return out
 
@@ -61,7 +63,7 @@ def install_fake_api() -> None:
         alias = api.clean_alias(raw)
         if alias == "nadie" or not api.ALIAS_RE.fullmatch(alias):
             raise api.ProfileNotFound(alias)
-        return api.Profile(alias=alias, builder_profile_id=f"bp-{alias}", name=alias.title(), avatar=None,
+        return api.Profile(alias=alias, builder_profile_id=f"bp-{alias}", name=_names.get(alias, alias.title()), avatar=None,
                            country="CO", in_student_group=True)
 
     api.get_profile = get_profile
@@ -70,6 +72,7 @@ def install_fake_api() -> None:
 
 def _put(store: Store, name: str, count: int, status: str, cohort: str, share: bool, days_ago: int) -> Student:
     alias = _alias(name)
+    _names[alias] = name
     joined = datetime.now(UTC) - timedelta(days=days_ago + 30)
     st = Student(sid=f"demo-{alias}", email=f"{alias}@estudiantes.test", alias=alias, bp_id=f"bp-{alias}", name=name,
                  tz="America/Bogota", lang="es", hour=random.choice([7, 8, 9, 18]), status=status, cohort=cohort,

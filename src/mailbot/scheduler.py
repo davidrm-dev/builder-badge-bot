@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 
 from badgecore import builder_api as api
+from badgecore import catalog as cat
 from badgecore import streaks as sk
 
 from . import config, emails, leader, mailer, progress
@@ -87,9 +88,8 @@ def process(store: Store, st: Student, cfg: dict, base: str, now: datetime) -> s
     try:
         auto_adjust(store, st, now)
         if due_daily(st, now):
-            new_badges, crossed = [], []
             try:
-                new_badges, crossed = sync_badges(store, st, now)
+                sync_badges(store, st, now)
                 if sk.local_now(st.tz, now).weekday() == 0:
                     refresh_profile(store, st)
             except api.BuilderApiError as exc:
@@ -97,11 +97,14 @@ def process(store: Store, st: Student, cfg: dict, base: str, now: datetime) -> s
             checkins = store.checkins(st.sid)
             refresh_streak_cache(store, st, checkins, sk.utc_today(now))
             view = progress.build(checkins, st, now)
+            new_badges = list(st.news or [])
+            crossed = [(n, reward) for n, reward in cat.MILESTONES if n in (st.news_milestones or [])]
             subject, html, text = emails.daily(st, view, cfg, base, new_badges=new_badges, new_milestones=crossed, now=now,
                                                auto_weekly=bool(getattr(st, "auto_weekly", False)))
             ok = mailer.send(st.email, subject, html, text, unsub_url=emails.student_links(base, st)["unsub"], kind="daily")
             if ok:
-                store.update(st.sid, last_sent=sk.local_now(st.tz, now).date().isoformat(), auto_weekly=None)
+                store.update(st.sid, last_sent=sk.local_now(st.tz, now).date().isoformat(), auto_weekly=None,
+                             news=None, news_milestones=None)
                 return "sent"
             return "failed"
         if due_last_call(st, now):

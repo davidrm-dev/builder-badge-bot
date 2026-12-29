@@ -156,7 +156,7 @@ tests/               ← pytest + moto, sin tocar AWS real
 docs/                ← costos, privacidad, ideas, política IAM
 ```
 
-Pruebas: `pip install boto3 "moto[dynamodb,ssm]" pytest tzdata && python -m pytest tests`.
+Pruebas: `pip install -r src/requirements.txt boto3 "moto[dynamodb,ssm]" pytest && python -m pytest tests`.
 
 Si el líder quiere ver el producto antes de tocar su cuenta de AWS, córrele `python scripts/local.py` y
 ábrele http://localhost:8787: puede inscribirse, ver su correo en `/_dev/outbox` y entrar al panel con

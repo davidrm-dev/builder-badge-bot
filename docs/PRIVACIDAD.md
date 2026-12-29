@@ -40,8 +40,9 @@ solicitud o saca a alguien del grupo, se le avisa por correo y sus datos se borr
 
 ## La extensión de Chrome (opcional)
 
-Corre solo en `builder.aws.com`. Lo único que envía al coach del grupo es el nombre de la tarea del
-día (`visit`, `read` o `like`). No envía URLs, títulos, textos ni datos de otras personas. Se puede
+Corre solo en `builder.aws.com`. Al coach del grupo le envía el nombre de la tarea del día
+(`visit`, `read` o `like`) y, una vez al día, cuántos días llevan tus rachas de visitas y de likes en AWS,
+con su fecha. El detalle está en [EXTENSION-PRIVACIDAD.md](EXTENSION-PRIVACIDAD.md). No envía URLs, títulos, textos ni datos de otras personas. Se puede
 desconectar desde su ventana o generando un código nuevo en el panel (el viejo deja de servir).
 
 ## Para el líder
