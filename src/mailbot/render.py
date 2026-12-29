@@ -244,6 +244,7 @@ details>summary.btn{display:inline-flex;width:auto}
 details>summary.small{min-height:36px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .steps{padding-left:22px;margin:10px 0 0}.steps li{margin:0 0 12px;padding-left:4px}
 .ok{color:#1a7f4e;font-weight:600}
+.checks{list-style:none;padding:0;margin:12px 0 0}.checks li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.checks .mk{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:800;background:var(--empty);color:var(--mute);margin-top:1px}.checks .yes .mk{background:#3fd0a8;color:#08261d}.checks .no .mk{background:#ffcf3a;color:#2b2100}.checks a{font-weight:600}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.near{list-style:none;padding:0;margin:4px 0 0}.near li{padding:3px 0}
 .only-touch{display:none}
 @media (hover:none) and (pointer:coarse){.only-desk{display:none!important}.only-touch{display:block}}
 .star{display:inline-flex;vertical-align:-2px;margin-left:6px;color:var(--t2)}
@@ -324,3 +325,30 @@ def page(*, lang: str, title: str, body: str, search: str = "", head: str = "") 
 <meta name="robots" content="noindex">
 <style>{PAGE_CSS}</style>{head}</head>
 <body><div class="stripe" aria-hidden="true">{"<i></i>" * 14}</div>{body}</body></html>"""
+
+# Íconos de trazo (24x24, currentColor). Decorativos: siempre van junto a un texto.
+_ICON_PATHS = {
+    "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+    "refresh": '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "calendar": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    "flame": '<path d="M12 22c4.4 0 7-2.9 7-6.7 0-3.6-2.4-6-4.3-8.3-.4 2.2-1.6 3.6-3 4.2.3-3.5-1.2-6.7-3.9-9.2C7.6 5.6 5 8.8 5 14.5 5 19 7.8 22 12 22z"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    "gift": '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M12 8C11 5 9.5 3.5 7.5 3.5a2.25 2.25 0 0 0 0 4.5M12 8c1-3 2.5-4.5 4.5-4.5a2.25 2.25 0 0 1 0 4.5"/>',
+    "puzzle": '<path d="M10 3h4v2.5a1.5 1.5 0 0 0 3 0V3h2a2 2 0 0 1 2 2v4h-2.5a1.5 1.5 0 0 0 0 3H21v7a2 2 0 0 1-2 2h-4v-2.5a1.5 1.5 0 0 0-3 0V21H5a2 2 0 0 1-2-2v-4h2.5a1.5 1.5 0 0 0 0-3H3V5a2 2 0 0 1 2-2h5z"/>',
+    "image": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    "shield": '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    "sliders": '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+    "phone": '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+    "message": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "logout": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+}
+
+
+def icon(name: str, size: int = 18) -> str:
+    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            f'{_ICON_PATHS[name]}</svg>')

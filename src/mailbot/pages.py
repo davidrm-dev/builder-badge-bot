@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from badgecore import catalog as cat
 from badgecore import streaks as sk
 
+from . import incentives as inc
 from . import render as r
 from .i18n import LANG_NAMES, LANGS, clock, norm, short_date, t
 from .progress import View
@@ -120,7 +123,103 @@ def join(lang: str, cfg: dict, *, error: str | None = None, values: dict | None 
     return _shell(lang, t(lang, "join_title"), inner, cfg, langs=True)
 
 
-def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str = "", notice: str | None = None) -> str:
+def _when(iso: str | None, st: Student, lang: str) -> str:
+    """"hoy a las 14:03", "ayer a las 9:10" o "el 3 dic a las 8:00", en la hora de la persona."""
+    try:
+        dt = datetime.fromisoformat(str(iso))
+    except (ValueError, TypeError):
+        return ""
+    try:
+        tz = ZoneInfo(st.tz)
+    except (KeyError, ValueError):  # zona horaria desconocida (ZoneInfoNotFoundError es KeyError)
+        tz = UTC
+    local = (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(tz)
+    today, time = datetime.now(tz).date(), clock(local, lang)
+    if local.date() == today:
+        return t(lang, "w_today", time=time)
+    if local.date() == today - timedelta(days=1):
+        return t(lang, "w_yesterday", time=time)
+    return t(lang, "w_date", date=short_date(local.date(), lang), time=time)
+
+
+def _ver(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in (text or "0").split(".") if x.isdigit())
+
+
+def _mark(lang: str, state: str) -> str:
+    sign = {"yes": "✓", "no": "!", "wait": "…"}[state]
+    return f'<span class="mk" aria-hidden="true">{sign}</span><span class="sr">{r.esc(t(lang, "mk_" + state))}: </span>'
+
+
+def _aws_list(st: Student, lang: str) -> str:
+    try:
+        counts = json.loads(st.aws_streaks or "{}")
+    except ValueError:
+        counts = {}
+    parts = []
+    for metric, n in counts.items():
+        weekly = metric.endswith("_week")
+        parts.append(f'{t(lang, "m_" + metric)}: {n} {t(lang, "weeks" if weekly else "days")}')
+    return ", ".join(parts)
+
+
+def ext_status(st: Student, lang: str, latest: str = "") -> str:
+    """Lo que el coach sabe de la extensión de esta persona: si llega, qué versión tiene y si ya leyó AWS."""
+    rows: list[tuple[str, str]] = []
+    if st.ext_seen:
+        ver = st.ext_version or t(lang, "ext_st_oldver")
+        rows.append(("yes", r.esc(t(lang, "ext_st_seen", ver=ver, when=_when(st.ext_seen, st, lang)))))
+        if latest and _ver(st.ext_version) < _ver(latest):
+            rows.append(("no", r.esc(t(lang, "ext_st_update", latest=latest))
+                         + f' <a href="/extension.zip" download>{r.esc(t(lang, "ext_st_dl"))}</a>'))
+        if st.aws_sync_at:
+            rows.append(("yes", r.esc(t(lang, "ext_st_aws", when=_when(st.aws_sync_at, st, lang),
+                                        list=_aws_list(st, lang) or "–"))))
+        else:
+            rows.append(("wait", r.esc(t(lang, "ext_st_aws_wait"))))
+    else:
+        rows.append(("wait", r.esc(t(lang, "ext_st_never"))))
+    items = "".join(f'<li class="{s}">{_mark(lang, s)}<span>{text}</span></li>' for s, text in rows)
+    return f'<ul class="checks" id="ext-status" style="margin:0 0 12px">{items}</ul>'
+
+
+def incentives_block(st: Student, cfg: dict, lang: str) -> str:
+    """Cada incentivo del líder con lo que la persona ya cumple y lo que le falta, con el enlace para arreglarlo."""
+    today = sk.utc_today()
+    open_incs = [i for i in cfg.get("incentives") or [] if inc.is_open(i, today)]
+    if not open_incs:
+        return ""
+    leader = cfg.get("leader_name") or ""
+    fixes = {"verified": ("#verify", "inc_fix_verified"), "share": ("#share_progress", "inc_fix_share")}
+    cards = []
+    for i in open_incs:
+        checks = inc.check(st, i, today)
+        miss = sum(1 for _, ok, _ in checks if not ok)
+        pill = (f'<span class="pill ok">{r.esc(t(lang, "inc_you_ok"))}</span>' if not miss
+                else f'<span class="pill risk">{r.esc(t(lang, "inc_you_miss", n=miss))}</span>')
+        lis = []
+        for key, ok, prog in checks:
+            have, _, need = prog.partition("/")
+            label = r.esc(t(lang, "inc_c_" + key, have=have, need=need, leader=leader))
+            fix = ""
+            if not ok and key in fixes and not (key == "verified" and st.verified):
+                href, text = fixes[key]
+                fix = f' · <a href="{href}">{r.esc(t(lang, text))}</a>'
+            lis.append(f'<li class="{"yes" if ok else "no"}">{_mark(lang, "yes" if ok else "no")}<span>{label}{fix}</span></li>')
+        extra = [x for x in (i.get("reward"), t(lang, "inc_until", date=short_date(datetime.fromisoformat(i["until"]).date(), lang))
+                             if i.get("until") else "") if x]
+        cards.append(f"""<div class="card"><div class="spread"><h3 style="margin:0">{r.esc(i["title"])}</h3>{pill}</div>
+  {f'<p class="small muted" style="margin:6px 0 0">{r.esc(" · ".join(extra))}</p>' if extra else ""}
+  <ul class="checks">{"".join(lis)}</ul></div>""")
+    return f"""<section class="band" style="padding-top:0" id="incentives"><div class="wrap">
+  <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("gift", 20)}</span>{r.esc(t(lang, "inc_title"))}</h2>
+  <p class="small muted">{r.esc(t(lang, "inc_help", leader=leader))}</p>
+  <div class="grid">{"".join(cards)}</div>
+</div></section>"""
+
+
+def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str = "", notice: str | None = None,
+       ext_latest: str = "") -> str:
     lang = norm(st.lang)
     cutoff = clock(sk.cutoff_local(st.tz), lang)
     hidden = f'<input type="hidden" name="t" value="{r.esc(token)}">'
@@ -128,8 +227,8 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     def task_row(task: str, done: bool) -> str:
         label = r.esc(cat.routine_text(task, lang))
         link = r.esc(cat.routine_link(task))
-        btn = (f'<button class="ghost" name="undo" value="1">{r.esc(t(lang, "me_done"))} ✓</button>' if done
-               else f'<button>{r.esc(t(lang, "me_mark"))}</button>')
+        btn = (f'<button class="ghost" name="undo" value="1">{r.icon("check")}{r.esc(t(lang, "me_done"))}</button>' if done
+               else f'<button>{r.icon("check")}{r.esc(t(lang, "me_mark"))}</button>')
         return (f'<div class="task{" done" if done else ""}"><span><a href="{link}" target="_blank" rel="noopener">{label}</a></span>'
                 f'<form method="post" action="/me/check">{hidden}<input type="hidden" name="task" value="{task}">{btn}</form></div>')
 
@@ -178,31 +277,33 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <p class="lead" style="margin:0">{r.esc(ms)}</p>
   <p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "rewards_note", date=short_date(cat.REWARDS_AS_OF, lang) + " " + str(cat.REWARDS_AS_OF.year)))}
   <a href="{r.esc(cat.LINKS["rewards"])}" target="_blank" rel="noopener">{r.esc(t(lang, "rewards_link"))}</a></p>
-  <div class="row" style="margin-top:18px;align-items:center"><button type="button" id="story-btn">{r.esc(t(lang, "story_btn"))}</button>
+  <div class="row" style="margin-top:18px;align-items:center"><button type="button" id="story-btn">{r.icon("image")}{r.esc(t(lang, "story_btn"))}</button>
   <span class="small muted" id="story-state" role="status" data-saved="{r.esc(t(lang, "story_saved"))}">{r.esc(t(lang, "story_hint"))}</span></div>
   <script id="story-data" type="application/json">{story}</script>
 </div></section>
 <section class="band only-touch" style="padding-top:0"><div class="wrap"><div class="card">
-  <h3 style="margin:0 0 6px">{r.esc(t(lang, "app_card_t"))}</h3><p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "app_card_b"))}</p>
-  <a class="btn" href="/app?t={r.esc(token)}">{r.esc(t(lang, "app_card_btn"))}</a></div></div></section>
+  <h3 class="ico-title" style="margin:0 0 6px"><span class="ico-tile">{r.icon("phone", 20)}</span>{r.esc(t(lang, "app_card_t"))}</h3><p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "app_card_b"))}</p>
+  <a class="btn" href="/app?t={r.esc(token)}">{r.icon("phone")}{r.esc(t(lang, "app_card_btn"))}</a></div></div></section>
 {"" if st.verified else verify_card(st, token)}
+{incentives_block(st, cfg, lang)}
 <section class="band" style="padding-top:0"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <div>
-    <h2 style="margin-top:0">{r.esc(t(lang, "today"))}</h2>
+    <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("calendar", 20)}</span>{r.esc(t(lang, "today"))}</h2>
     <p class="small muted">{r.esc(t(lang, "cutoff", time=cutoff))}</p>
     {"".join(task_row(task, d) for task, d in v.daily)}
     {("<h3 style='margin-top:24px'>" + r.esc(t(lang, "this_week")) + "</h3>" + "".join(task_row(task, d) for task, d in v.weekly)) if v.weekly else ""}
   </div>
   <div>
-    <h2 style="margin-top:0">{r.esc(t(lang, "streaks"))}</h2>
+    <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("flame", 20)}</span>{r.esc(t(lang, "streaks"))}</h2>
+    <p class="small muted">{r.esc(t(lang, "streak_src_aws", when=_when(st.aws_sync_at, st, lang)) if st.aws_sync_at else t(lang, "streak_src_coach"))}</p>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))">{"".join(streak_cards)}</div>
-    <h2>{r.esc(t(lang, "focus"))}</h2>
+    <h2 class="ico-title"><span class="ico-tile">{r.icon("target", 20)}</span>{r.esc(t(lang, "focus"))}</h2>
     <div class="grid">{targets}</div>
   </div>
 </div></section>
 <section class="band" style="background:var(--card)"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <form method="post" action="/me/prefs">{hidden}
-    <h2 style="margin-top:0">{r.esc(t(lang, "me_settings"))}</h2>
+    <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("sliders", 20)}</span>{r.esc(t(lang, "me_settings"))}</h2>
     <div class="row"><div style="flex:1 1 120px"><label for="hour">{r.esc(t(lang, "f_hour"))}</label><select id="hour" name="hour">{hours}</select></div>
     <div style="flex:2 1 200px"><label for="tz">{r.esc(t(lang, "f_tz"))}</label><input id="tz" name="tz" value="{r.esc(st.tz)}"></div></div>
     <div class="row"><div style="flex:1 1 160px"><label for="cadence">{r.esc(t(lang, "f_cadence"))}</label><select id="cadence" name="cadence">{cads}</select></div>
@@ -214,18 +315,19 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   </form>
   <div>
     <section class="card ext" id="ext-card" style="margin-top:28px">
-      <h3 class="ico-title" style="margin:0 0 6px">{r.esc(t(lang, "ext_title"))}</h3>
+      <h3 class="ico-title" style="margin:0 0 6px"><span class="ico-tile">{r.icon("puzzle", 20)}</span>{r.esc(t(lang, "ext_title"))}</h3>
       <p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "ext_what"))}</p>
+      {ext_status(st, lang, ext_latest)}
       <div class="only-desk"><details id="ext-steps"><summary class="btn ghost">{r.esc(t(lang, "ext_how"))}</summary>
       <p class="small muted">{r.esc(t(lang, "ext_note"))}</p>
       <ol class="steps">
-        <li>{r.esc(t(lang, "ext_s1"))}<br><a class="btn ghost" href="/extension.zip" download style="margin-top:8px">{r.esc(t(lang, "ext_dl"))}</a></li>
+        <li>{r.esc(t(lang, "ext_s1"))}<br><a class="btn ghost" href="/extension.zip" download style="margin-top:8px">{r.icon("download")}{r.esc(t(lang, "ext_dl"))}</a></li>
         <li>{r.esc(t(lang, "ext_s2"))}<div class="row" style="margin-top:6px"><input id="chrome_ext" readonly value="chrome://extensions" style="flex:1 1 180px;margin:0" onclick="this.select()"><button type="button" class="ghost" data-copy="chrome_ext" data-done="{r.esc(t(lang, "ext_copied"))}">{r.esc(t(lang, "ext_copy"))}</button></div></li>
         <li>{r.esc(t(lang, "ext_s3"))}</li>
         <li>{r.esc(t(lang, "ext_s4"))}</li>
         <li>{r.esc(t(lang, "ext_s5"))}</li>
       </ol></details>
-      <div style="margin-top:14px"><button type="button" id="bbb-connect" data-url="{r.esc(base)}" data-token="{r.esc(ext_token)}">{r.esc(t(lang, "ext_connect"))}</button>
+      <div style="margin-top:14px"><button type="button" id="bbb-connect" data-url="{r.esc(base)}" data-token="{r.esc(ext_token)}">{r.icon("link")}{r.esc(t(lang, "ext_connect"))}</button>
       <p class="small" id="ext-state" role="status" style="margin:10px 0 0" data-ok="{r.esc(t(lang, "ext_connected"))}" data-missing="{r.esc(t(lang, "ext_missing"))}"></p></div>
       <details style="margin-top:12px"><summary class="small">{r.esc(t(lang, "ext_manual"))}</summary>
       <p class="small muted">{r.esc(t(lang, "ext_manual_hint"))}</p>
@@ -384,7 +486,8 @@ def verify_card(st: Student, token: str, cfg: dict | None = None) -> str:
     lang = norm(st.lang)
     leader = (cfg or {}).get("leader_name") or t(lang, "l_title")
     return f"""<section class="band" style="padding-top:0"><div class="wrap"><div class="card" id="verify">
-  <h2 style="margin-top:0">{r.esc(t(lang, "verify_title"))}</h2>
+  <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("shield", 20)}</span>{r.esc(t(lang, "verify_title"))}</h2>
+  <p><b>{r.esc(t(lang, "verify_stakes"))}</b></p>
   <p>{r.esc(t(lang, "verify_body"))}</p>
   <p><span class="code">{r.esc(st.verify_code)}</span></p>
   <p class="small muted">{r.esc(t(lang, "verify_why", leader=leader))}</p>

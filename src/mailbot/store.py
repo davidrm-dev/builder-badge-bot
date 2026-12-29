@@ -89,6 +89,11 @@ class Student:
     verified: bool = False
     verify_code: str = ""
     status_at: str = ""  # cuándo entró al estado actual (para vencer solicitudes y bajas)
+    # Lo último que se supo de la extensión, para que cada quien (y su líder) vea qué está pasando.
+    ext_version: str = ""             # "" = una versión anterior a la 1.5, que no la mandaba
+    ext_seen: str | None = None       # ISO UTC de su última llamada
+    aws_sync_at: str | None = None    # cuándo leyó las rachas del perfil de AWS
+    aws_streaks: str = ""             # JSON {métrica: días o semanas} de esa lectura
 
     @classmethod
     def from_item(cls, item: dict) -> Student:

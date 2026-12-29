@@ -69,13 +69,37 @@ def _confirm_streak_days(store: Store, st: Student, metric: str, target: int, ep
     return True
 
 
+DAILY_SYNC = ("visit", "like")
+WEEKLY_SYNC = ("poll_week", "article_week", "wish_vote_week")
+
+
+def aws_progress_from_badges(items: list | None) -> dict[str, dict]:
+    """El avance que AWS muestra en cada badge de racha -> {métrica: {count, day}}. Varias badges miden la misma
+    racha (7, 30, 45 y 90 días): la de la meta más larga es la que lleva la cuenta completa."""
+    out: dict[str, dict] = {}
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        b = cat.match(str(it.get("id") or ""), "")
+        if not b or b.metric not in DAILY_SYNC + WEEKLY_SYNC:
+            continue
+        try:
+            count = int(it.get("count"))
+        except (TypeError, ValueError):
+            continue
+        if b.metric not in out or count > out[b.metric]["count"]:
+            out[b.metric] = {"count": count, "day": str(it.get("day"))}
+    return out
+
+
 def apply_aws_progress(store: Store, st: Student, streaks: dict, today: date | None = None) -> bool:
     """La extensión lee en Builder Center el avance de la persona en sus badges de racha (por ejemplo, 81 de 90 días
-    de visitas). Ese número es su racha real en AWS: los días que falten en el coach quedan marcados con source="aws"."""
+    de visitas o 2 de 4 semanas de encuestas). Es su racha real en AWS: lo que falte en el coach queda marcado con
+    source="aws" (un día por día, o uno por semana en las semanales)."""
     today = today or sk.utc_today()
     have = store.checkins(st.sid)
     before, newest, changed = st.last_checkin, None, False
-    for metric in ("visit", "like"):
+    for metric in DAILY_SYNC + WEEKLY_SYNC:
         item = streaks.get(metric) if isinstance(streaks.get(metric), dict) else None
         if not item:
             continue
@@ -83,19 +107,26 @@ def apply_aws_progress(store: Store, st: Student, streaks: dict, today: date | N
             count, day = int(item.get("count")), date.fromisoformat(str(item.get("day")))
         except (TypeError, ValueError):
             continue
-        # Una cuenta vieja (de hace más de un día) ya no dice nada de la racha de hoy.
-        if not 0 < count <= 400 or not today - timedelta(days=1) <= day <= today:
+        weekly = metric in WEEKLY_SYNC
+        step = timedelta(days=7 if weekly else 1)
+        # Una cuenta vieja ya no dice nada de la racha de hoy: diarias de hoy o ayer, semanales de esta semana o la pasada.
+        fresh = (sk.week_start(day) >= sk.week_start(today) - timedelta(days=7) and day <= today) if weekly \
+            else today - timedelta(days=1) <= day <= today
+        if not 0 < count <= (60 if weekly else 400) or not fresh:
             continue
         days = have.get(metric, set())
+        unit = sk.week_start if weekly else (lambda d: d)
+        marked = {unit(d) for d in days}
         for i in range(count - 1, -1, -1):
-            d = day - timedelta(days=i)
-            if d not in days and store.add_checkin(st.sid, d, metric, source="aws"):
+            d = day - step * i
+            if unit(d) not in marked and store.add_checkin(st.sid, d, metric, source="aws"):
                 changed = True
-        # AWS dice que la racha empezó ese día: el anterior no contó. Si el coach lo tenía marcado por una
-        # badge vieja (AWS a veces entrega una badge días después de ganarla), ese día no va.
-        gap = day - timedelta(days=count)
-        if gap in days and store.remove_checkin(st.sid, gap, metric, source="aws"):
-            changed = True
+        # AWS dice que la racha empezó ahí: el día (o la semana) anterior no contó. Si el coach lo tenía marcado por
+        # una badge vieja (AWS a veces entrega una badge días después de ganarla), se quita.
+        gap = unit(day - step * count)
+        for d in [d for d in days if unit(d) == gap]:
+            if store.remove_checkin(st.sid, d, metric, source="aws"):
+                changed = True
         newest = max(filter(None, [newest, day.isoformat()]))
     if changed:
         latest = max(filter(None, [before, newest]))

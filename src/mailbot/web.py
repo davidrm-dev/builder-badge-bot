@@ -22,7 +22,12 @@ from badgecore import streaks as sk
 from . import config, emails, leader, mailer, pages, progress, tokens
 from .i18n import LANGS, norm, t
 from .store import MAX_WAITING, Store
-from .sync import apply_aws_progress, refresh_streak_cache, sync_badges
+from .sync import (
+    apply_aws_progress,
+    aws_progress_from_badges,
+    refresh_streak_cache,
+    sync_badges,
+)
 
 log = logging.getLogger("mailbot.web")
 log.setLevel(logging.INFO)
@@ -272,7 +277,8 @@ def me_page(req: Req, notice: str | None = None) -> dict:
         notice = t(lang, "me_saved")
     v = progress.for_student(store(), st)
     ext = tokens.make("ext", st.sid, v=int(st.ext_token_ver or 1))
-    return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice))
+    return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice,
+                         ext_latest=extension_version()))
 
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -462,19 +468,29 @@ def ext_checkin(req: Req) -> dict:
     except ValueError:
         body = {}
     task = body.get("task")
-    if task == "sync":  # la racha real que la extensión leyó del perfil de Builder Center
-        apply_aws_progress(store(), st, body.get("streaks") or {})
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    # Versión (la mandan la 1.5 y las siguientes) y última señal: la página y el panel cuentan qué está pasando.
+    seen = {"ext_seen": now, "ext_version": re.sub(r"[^0-9.]", "", req.headers.get("x-bbb-version", ""))[:12]}
+    if task == "sync":  # las rachas reales que la extensión leyó del perfil de Builder Center
+        streaks = body.get("streaks") if isinstance(body.get("streaks"), dict) else {}
+        streaks = {**streaks, **aws_progress_from_badges(body.get("badges"))}
+        apply_aws_progress(store(), st, streaks)
+        counts = {m: int(i["count"]) for m, i in streaks.items()
+                  if isinstance(i, dict) and str(i.get("count", "")).isdigit() and int(i["count"]) <= 400}
+        store().update(st.sid, aws_sync_at=now, aws_streaks=json.dumps(counts), **seen)
         v = progress.for_student(store(), st)
-        return jsonr({"ok": True, "count": v.count, "today": dict(v.daily),
-                      "streaks": {s.metric: s.current for s in v.streaks if not s.weekly}})
+        return jsonr({"ok": True, "count": v.count, "today": dict(v.daily), "week": dict(v.weekly),
+                      "streaks": {s.metric: s.current for s in v.streaks}, "aws": counts,
+                      "verified": bool(st.verified)})
     if task not in ("visit", "like", "read"):
         return jsonr({"ok": False, "error": "task"}, 400)
     added = store().add_checkin(st.sid, sk.utc_today(), task, source="ext")
+    store().update(st.sid, **seen)
     if added:
         refresh_streak_cache(store(), st)
     v = progress.for_student(store(), st)
-    return jsonr({"ok": True, "added": added, "count": v.count,
-                  "today": dict(v.daily), "streaks": {s.metric: s.current for s in v.streaks if not s.weekly},
+    return jsonr({"ok": True, "added": added, "count": v.count, "today": dict(v.daily), "week": dict(v.weekly),
+                  "streaks": {s.metric: s.current for s in v.streaks}, "verified": bool(st.verified),
                   "cutoff_utc": "00:00"})
 
 
@@ -592,6 +608,15 @@ def _extension_dir() -> Path | None:
         if (d / "manifest.json").is_file():
             return d
     return None
+
+
+def extension_version() -> str:
+    """La versión de la extensión que sirve este coach (para avisar a quien tenga una vieja)."""
+    folder = _extension_dir()
+    try:
+        return json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["version"] if folder else ""
+    except (OSError, ValueError, KeyError):
+        return ""
 
 
 def extension_zip(req: Req) -> dict:

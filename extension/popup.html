@@ -1,28 +1,43 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Builder Badge Coach</title>
 <style>
-body{margin:0;width:320px;font:14px/1.5 system-ui,sans-serif;color:#111114;background:#fff}
+body{margin:0;width:340px;font:14px/1.5 system-ui,sans-serif;color:#111114;background:#fff}
 .stripe{display:grid;grid-template-columns:repeat(7,1fr);height:8px}
 .stripe i:nth-child(1){background:#2f5bff}.stripe i:nth-child(2){background:#ff5c9d}.stripe i:nth-child(3){background:#ffcf3a}
 .stripe i:nth-child(4){background:#b9a6ff}.stripe i:nth-child(5){background:#ff6b3d}.stripe i:nth-child(6){background:#3fd0a8}.stripe i:nth-child(7){background:#e9d6b6}
 main{padding:14px 16px}
 h1{font-size:18px;margin:0 0 4px}
-.muted{color:#5d5d68}
+h2{font-size:13px;margin:14px 0 2px;text-transform:uppercase;letter-spacing:.04em;color:#5d5d68}
+.muted{color:#5d5d68}.small{font-size:12px}
 label{display:block;font-weight:600;margin:10px 0 4px}
+label.check{display:flex;gap:8px;align-items:center;font-weight:400;margin:12px 0 0}
 input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #d9d9e0;border-radius:6px;font:14px system-ui}
+input[type=checkbox]{width:auto;margin:0}
 button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#111114;color:#fff;font:600 14px system-ui;cursor:pointer}
-ul{list-style:none;padding:0;margin:10px 0}
-li{padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between}
+button.ghost{background:#fff;color:#111114;border:1px solid #d9d9e0}
+ul{list-style:none;padding:0;margin:4px 0}
+li{padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:12px}
+li .v{font-weight:600}li .v.no{color:#5d5d68;font-weight:400}
 .big{font:800 40px/1 system-ui}
+.alert{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#fff4d6;color:#3d2c00}
+.alert.bad{background:#fde7e5;color:#5f1410}
 </style></head>
 <body><div class="stripe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <main>
   <section id="status" hidden>
     <div class="big" id="count">–</div><div class="muted" id="of">de 21 badges</div>
+    <div id="alerts" role="status"></div>
+    <h2>Hoy</h2>
     <ul id="today"></ul>
-    <p class="muted" id="aws" hidden></p>
-    <p class="muted" id="cutoff"></p>
-    <button id="reset" style="background:#fff;color:#111114;border:1px solid #d9d9e0">Cambiar código</button>
+    <h2 id="week-h" hidden>Esta semana</h2>
+    <ul id="week"></ul>
+    <h2>Tus rachas en AWS</h2>
+    <ul id="aws"></ul>
+    <p class="muted small" id="aws-when"></p>
+    <p class="muted small" id="cutoff"></p>
+    <label class="check"><input type="checkbox" id="toasts"> Avisarme en Builder Center lo que marco</label>
+    <p class="muted small" id="where"></p>
+    <button id="reset" class="ghost">Cambiar código</button>
   </section>
   <section id="setup" hidden>
     <h1>Conecta la extensión</h1>
@@ -30,7 +45,7 @@ li{padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space
     <label for="url">Dirección del coach de tu grupo</label><input id="url" placeholder="https://….lambda-url.….on.aws">
     <label for="token">Código</label><input id="token">
     <button id="save">Guardar</button>
-    <p class="muted">Solo envía “visita”, “like” o “lectura” del día. Nada de lo que lees ni de otras personas.</p>
+    <p class="muted">Solo envía “visita”, “like” o “lectura” del día y tus rachas de AWS. Nada de lo que lees ni de otras personas.</p>
   </section>
 </main>
 <script src="popup.js"></script></body></html>
