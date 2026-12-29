@@ -44,7 +44,7 @@ async function render() {
   const last = s.last || {};
   $('count').textContent = last.count ?? '–';
   // Pasadas las 21 de los premios, se muestran aparte (hay más badges que esas 21).
-  if (last.count > 21) $('of').textContent = `badges: las 21 de los premios y ${last.count - 21} más`;
+  if (last.count > 21) $('of').textContent = `badges: pasaste la meta de 21`;
 
   // Lo que hay que saber primero: qué falló o qué te deja por fuera.
   $('alerts').replaceChildren();

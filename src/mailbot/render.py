@@ -246,6 +246,17 @@ details>summary.small{min-height:36px;font-weight:500;color:var(--muted);text-de
 .ok{color:#1a7f4e;font-weight:600}
 .checks{list-style:none;padding:0;margin:12px 0 0}.checks li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.checks .mk{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:800;background:var(--empty);color:var(--mute);margin-top:1px}.checks .yes .mk{background:#3fd0a8;color:#08261d}.checks .no .mk{background:#ffcf3a;color:#2b2100}.checks a{font-weight:600}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.near{list-style:none;padding:0;margin:4px 0 0}.near li{padding:3px 0}
 .only-touch{display:none}
+/* quien llegó a 21 */
+.champ{background:#ffcf3a;color:#111114;border-radius:16px;padding:clamp(18px,3vw,32px);display:grid;grid-template-columns:auto 1fr;gap:clamp(14px,2.4vw,28px);align-items:center;margin:0 0 28px}
+.champ h1{margin:0;font-size:clamp(30px,5vw,56px)}.champ p{margin:8px 0 0;max-width:56ch}.champ button{background:#111114;color:#fff;margin-top:16px}
+.cup{display:grid;place-items:center;width:clamp(64px,11vw,128px);aspect-ratio:1;border-radius:20%;background:#111114;color:#ffcf3a}.cup svg{width:58%;height:58%}
+@media(max-width:480px){.champ{grid-template-columns:1fr}}
+.gold{box-shadow:inset 0 0 0 2px #ffcf3a}.pill.gold21{background:#ffcf3a;color:#2b2100;display:inline-flex;gap:5px;align-items:center;box-shadow:none}
+.shot{display:block;margin:14px auto;max-width:100%;max-height:52vh;border-radius:12px;border:1px solid var(--line)}
+.opts{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.opts .radio{padding:8px 12px}
+@media (max-width:560px){.opts{gap:12px}.opts .radios{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opts .radio{margin:0;padding:8px 10px;gap:8px}#dlg-story .shot,#dlg-img .shot{max-height:44vh}}
+.plain{margin:6px 0 14px;padding-left:20px}.plain li{margin:0 0 6px}
 @media (hover:none) and (pointer:coarse){.only-desk{display:none!important}.only-touch{display:block}}
 .star{display:inline-flex;vertical-align:-2px;margin-left:6px;color:var(--t2)}
 @media(prefers-reduced-motion:reduce){.toast .bar{animation:none;display:none}}
@@ -279,12 +290,68 @@ window.bbbCanvas = (function () {
     x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
     x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
   }
-  function start(W, H, colors) {
+  var DARK = { bg: '#0f0f14', ink: '#ffffff', mute: '#a9a9b8', soft: '#d6d6e0', panel: '#1c1c26', empty: '#262630' };
+  var LIGHT = { bg: '#ffffff', ink: '#111114', mute: '#5d5d68', soft: '#33333c', panel: '#f3f3f6', empty: '#e4e4ea' };
+  function start(W, H, colors, light) {
     var c = document.createElement('canvas'); c.width = W; c.height = H;
-    var x = c.getContext('2d'); x.textBaseline = 'top';
-    x.fillStyle = '#0f0f14'; x.fillRect(0, 0, W, H);
+    var x = c.getContext('2d'), p = light ? LIGHT : DARK; x.textBaseline = 'top';
+    x.fillStyle = p.bg; x.fillRect(0, 0, W, H);
     colors.forEach(function (col, i) { x.fillStyle = col; x.fillRect(i * W / colors.length, 0, W / colors.length + 1, 18); });
-    return { c: c, x: x };
+    return { c: c, x: x, p: p, num: function (col) { return light ? p.ink : col; } };  // en claro, las cifras van en negro
+  }
+  // Baja el tamaño hasta que ninguna palabra se salga y el texto quepa en `rows` renglones.
+  function fit(x, weight, size, text, max, rows) {
+    for (; size > 24; size -= 2) {
+      font(x, weight, size);
+      var L = lines(x, text, max);
+      if (L.length <= rows && L.every(function (l) { return x.measureText(l).width <= max; })) break;
+    }
+    return size;
+  }
+  // Las baldosas de badges, 7 por fila. Pasadas las 28 se achican para que siempre quepan.
+  function tiles(s, colors, count, goal, left, top, width) {
+    var n = Math.max(goal, count), cols = n > 28 ? 10 : 7, gap = cols > 7 ? 12 : 18, size = (width - gap * (cols - 1)) / cols, x = s.x;
+    for (var i = 0; i < n; i++) {
+      x.fillStyle = i < count ? colors[(i * 3) % 7] : s.p.empty;
+      box(x, left + (i % cols) * (size + gap), top + Math.floor(i / cols) * (size + gap), size, size, size * 0.17); x.fill();
+    }
+    return top + Math.ceil(n / cols) * (size + gap) - gap;
+  }
+  var TROPHY = 'M7 4h10v6a5 5 0 0 1-10 0z M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11 M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5 M12 15v4 M8 21h8 M9.5 19h5';
+  function cup(s, left, top, size) {  // el trofeo de quienes llegaron a 21
+    var x = s.x;
+    x.fillStyle = '#ffcf3a'; box(x, left, top, size, size, size * 0.2); x.fill();
+    x.save(); x.translate(left + size * 0.17, top + size * 0.17); x.scale(size * 0.66 / 24, size * 0.66 / 24);
+    x.strokeStyle = '#111114'; x.lineWidth = 1.8; x.lineCap = x.lineJoin = 'round'; x.stroke(new Path2D(TROPHY)); x.restore();
+    return top + size;
+  }
+  // Primera pasada solo mide; la segunda centra. En historias quedan márgenes: Instagram los tapa con su barra.
+  function centered(fmt, colors, light, paint) {
+    var story = fmt === 'story', H = story ? 1920 : 1350, floor = story ? 200 : 64;
+    var end = paint(start(1080, H, colors, light), 0, story);
+    var s = start(1080, H, colors, light), top = Math.max(floor, (H - end) / 2);
+    s.c.bottom = paint(s, top, story);
+    return s.c;
+  }
+  // Ventana de imágenes: tipo, formato y fondo. `draw(kind, fmt, light)` devuelve un lienzo o una promesa.
+  function studio(dlg, draw, file, onKind) {
+    var img = dlg.querySelector('.shot'), last = 0;
+    function val(name, def) { var r = dlg.querySelector('input[name=' + name + ']:checked'); return r ? r.value : def; }
+    function now() { return Promise.resolve(draw(val('ikind', ''), val('ifmt', 'story'), val('itheme', 'dark') === 'light')); }
+    function show() {
+      var turn = ++last;
+      if (onKind) onKind(val('ikind', ''));
+      return now().then(function (c) { if (turn === last) img.src = c.toDataURL('image/png'); });
+    }
+    dlg.addEventListener('change', show);
+    dlg.querySelector('[data-save]').addEventListener('click', function () {
+      now().then(function (c) { save(c, file + '-' + val('ikind', '') + '-' + val('ifmt', 'story') + '.png'); });
+    });
+    return function (kind) {
+      var r = kind && dlg.querySelector('input[name=ikind][value="' + kind + '"]');
+      if (r) r.checked = true;
+      return show();
+    };
   }
   // En el celular abre el menú de compartir (Instagram, WhatsApp...); en el computador descarga el PNG.
   function save(canvas, name, done) {
@@ -301,33 +368,37 @@ window.bbbCanvas = (function () {
       if (done) done();
     }, 'image/png');
   }
-  return { font: font, lines: lines, wrap: wrap, box: box, start: start, save: save };
+  return { font: font, lines: lines, wrap: wrap, box: box, start: start, fit: fit, tiles: tiles, cup: cup, centered: centered, studio: studio, save: save };
 })();
 """
 
 
 def web_tiles(count: int, total: int = 21, small: bool = False, decorative: bool = False) -> str:
+    """Una fila de 21. Quien tiene más empieza otra fila debajo: la meta se ve completa y lo demás, de sobra."""
     cells = []
-    for i in range(total):
+    for i in range(max(total, count)):
         if i < count:
             cells.append(f'<i class="tile on" style="background:var(--t{(i * 3) % 7});animation-delay:{i * 25}ms">{GLYPHS[i % 7]}</i>')
         else:
             cells.append('<i class="tile"></i>')
-    label = 'aria-hidden="true"' if decorative else f'role="img" aria-label="{count}/{total}"'
-    cols = f' style="grid-template-columns:repeat({total},minmax(0,1fr))"' if total != 21 else ""
-    return f'<div class="tiles{" sm" if small else ""}" {label}{cols}>' + "".join(cells) + "</div>"
+    label = 'aria-hidden="true"' if decorative else f'role="img" aria-label="{f"{count}/{total}" if count <= total else count}"'
+    return f'<div class="tiles{" sm" if small else ""}" {label}>' + "".join(cells) + "</div>"
 
 
-def page(*, lang: str, title: str, body: str, search: str = "", head: str = "") -> str:
+def page(*, lang: str, title: str, body: str, search: str = "", head: str = "", app: str = "icon") -> str:
+    """`app` elige el ícono de la pestaña: "icon" para el coach y "panel" para el panel del líder."""
+    icons = f'<link rel="icon" href="/{app}-192.png" type="image/png"><link rel="apple-touch-icon" href="/{app}-180.png">'
     return f"""<!DOCTYPE html>
 <html lang="{esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="robots" content="noindex">
-<style>{PAGE_CSS}</style>{head}</head>
+{icons}<style>{PAGE_CSS}</style>{head}</head>
 <body><div class="stripe" aria-hidden="true">{"<i></i>" * 14}</div>{body}</body></html>"""
 
 # Íconos de trazo (24x24, currentColor). Decorativos: siempre van junto a un texto.
 _ICON_PATHS = {
+    "trophy": '<path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/><path d="M12 15v4M8 21h8M9.5 19h5"/>',
+    "hand": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
@@ -346,6 +417,13 @@ _ICON_PATHS = {
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "logout": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
 }
+
+
+def radios(name: str, legend: str, options: list[tuple[str, str]]) -> str:
+    """Grupo de opciones; la primera queda elegida."""
+    items = "".join(f'<label class="radio"><input type="radio" name="{name}" value="{esc(v)}"{" checked" if i == 0 else ""}>'
+                    f'<span>{esc(label)}</span></label>' for i, (v, label) in enumerate(options))
+    return f'<fieldset class="radios"><legend>{esc(legend)}</legend>{items}</fieldset>'
 
 
 def icon(name: str, size: int = 18) -> str:

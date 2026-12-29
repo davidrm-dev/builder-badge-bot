@@ -47,9 +47,9 @@ def daily(st: Student, v: View, cfg: dict, base: str, *, new_badges: list[str], 
     cutoff = sk.cutoff_local(st.tz, now)
     cutoff_txt = clock(cutoff, lang)
     if new_badges:
-        subject = t(lang, "subj_daily_new", badge=new_badges[0], count=v.count)
+        subject = t(lang, "subj_daily_new", badge=new_badges[0], tally=cat.tally(v.count))
     else:
-        subject = t(lang, "subj_daily", count=v.count, cutoff=cutoff_txt)
+        subject = t(lang, "subj_daily", tally=cat.tally(v.count), cutoff=cutoff_txt)
 
     body: list[str] = [r.p(r.esc(t(lang, "hello", first=first_name(st))))]
     text: list[str] = [t(lang, "hello", first=first_name(st)), ""]
@@ -67,13 +67,23 @@ def daily(st: Student, v: View, cfg: dict, base: str, *, new_badges: list[str], 
         text += [title + ": " + ", ".join(new_badges), ""]
     for n, reward in new_milestones:
         msg = t(lang, "ms_reached", n=n, reward=cat.pick(reward, lang))
-        body.append(r.p(f"<b>{r.esc(msg)}</b>"))
+        if n >= cat.GOAL:  # la meta: que se note
+            title = t(lang, "champ_t", first=first_name(st))
+            body.append(f'<div style="background:{r.TILES[2]};border-radius:10px;padding:22px 20px;margin:6px 0 16px;color:{r.INK}">'
+                        f'<div style="font:800 28px/1.15 Arial,sans-serif">{r.esc(title)}</div>'
+                        f'<p style="margin:10px 0 14px">{r.esc(t(lang, "champ_b"))}</p>'
+                        f'<p style="margin:0 0 16px"><b>{r.esc(msg)}</b></p>'
+                        f'{r.email_button(links["me"] + "#logro", t(lang, "champ_btn"))}</div>')
+            text += [title, t(lang, "champ_b")]
+        else:
+            body.append(r.p(f"<b>{r.esc(msg)}</b>"))
         text.append(msg)
 
+    of_goal = t(lang, "of_goal_more" if v.count > cat.GOAL else "of_goal")
     body.append(f'<div style="font:800 64px/1 Arial,sans-serif;letter-spacing:-2px;color:{r.INK};margin:8px 0 0">{v.count}'
-                f'<span style="font:600 16px Arial,sans-serif;letter-spacing:0;color:{r.MUTE}"> {r.esc(t(lang, "of_goal"))}</span></div>')
+                f'<span style="font:600 16px Arial,sans-serif;letter-spacing:0;color:{r.MUTE}"> {r.esc(of_goal)}</span></div>')
     body.append(f'<div style="margin:12px 0">{r.email_tiles(min(v.count, cat.GOAL))}</div>')
-    text.append(f"{v.count} {t(lang, 'of_goal')}")
+    text.append(f"{v.count} {of_goal}")
     if v.milestone:
         n, reward = v.milestone
         line = t(lang, "next_ms_1" if n - v.count == 1 else "next_ms", missing=n - v.count, reward=cat.pick(reward, lang))
@@ -187,14 +197,14 @@ def leader_login(lang: str, cfg: dict, url: str) -> tuple[str, str, str]:
 def digest(lang: str, cfg: dict, base: str, *, active: int, new: int, risk: int, top: list[tuple[str, int]],
            waiting: int = 0) -> tuple[str, str, str]:
     subject = t(lang, "subj_digest", group=cfg["group_name"], active=active, new=new)
-    rows = "".join(f'<tr><td style="padding:4px 0">{r.esc(n)}</td><td align="right"><b>{c}</b>/21</td></tr>' for n, c in top)
+    rows = "".join(f'<tr><td style="padding:4px 0">{r.esc(n)}</td><td align="right"><b>{cat.tally(c)}</b></td></tr>' for n, c in top)
     wait = t(lang, "digest_waiting", n=waiting) if waiting else ""
     body = ((r.p(f"<b>{r.esc(wait)}</b>") if wait else "") + r.p(f"<b>{r.esc(t(lang, 'digest_risk', n=risk))}</b>")
             + r.table([rows]) + "<br>" + r.email_button(f"{base}/leader{'#requests' if waiting else ''}", t(lang, "digest_cta")))
     html = r.email_layout(lang=lang, title=subject, preheader=wait or subject, group=cfg["group_name"], body=body,
                           footer=r.esc(cfg["group_name"]))
     text = (subject + "\n" + (wait + "\n" if wait else "") + t(lang, "digest_risk", n=risk) + "\n"
-            + "\n".join(f"{n}: {c}/21" for n, c in top) + f"\n\n{base}/leader")
+            + "\n".join(f"{n}: {cat.tally(c)}" for n, c in top) + f"\n\n{base}/leader")
     return subject, html, text
 
 

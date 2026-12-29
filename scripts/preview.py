@@ -33,7 +33,7 @@ if LANG != "es":  # las frases son del líder; para la vista previa en otro idio
                              "pt": ["Ninguém chega a 21 de uma vez. Chega quem não larga a sequência."]}[LANG]
 base = "https://ejemplo.lambda-url.us-east-1.on.aws"
 
-NAMES = ["Valentina Ríos", "Santiago Herrera", "Camila Duarte", "Mateo Salazar", "Isabella Cárdenas", "Sebastián Mora",
+NAMES = ["Valentina Ríos", "Santiago Herrera", "Claudia Duarte", "Mateo Salazar", "Isabella Cárdenas", "Sebastián Mora",
          "Mariana Quintero", "Nicolás Peña", "Gabriela Rojas", "Juan Pablo Vega", "Laura Ospina", "Daniel Acosta",
          "Sofía Benítez", "Andrés Molina", "Paula Castaño", "Tomás Guerrero"]
 

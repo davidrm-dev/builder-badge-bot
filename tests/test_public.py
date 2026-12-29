@@ -285,7 +285,7 @@ def test_dashboard_shows_stages_dialogs_and_no_native_confirm(aws, fake_api, box
     cookie, _ = _leader()
     board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
     assert "Cuántos van en cada tramo" in board and "Todavía sin premio" in board and "0 a 6 badges" in board
-    assert "1 persona" in board and "Completaron las 21" in board
+    assert "1 persona" in board and "Llegaron a 21 o más" in board
     for dlg in ("dlg-inc", "dlg-phr", "dlg-hist", "dlg-ask"):
         assert f'id="{dlg}"' in board
     assert "confirm(" not in board  # nada de ventanas nativas del navegador
@@ -465,12 +465,13 @@ def test_more_than_21_badges_does_not_break(aws, fake_api, box, mode):
     st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
     assert st.badge_count == 24
     page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
-    assert "las 21 de los premios y 3 más" in page and 'aria-label="24/24"' in page and '"count": 24' in page
+    assert "badges: pasaste la meta de 21" in page and 'aria-label="24"' in page and '"count": 24' in page
+    assert 'id="logro"' in page and '"kinds": ["done", "progress"' in page  # su vista destacada y su imagen
     cookie, _ = _leader()
     board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
-    assert "21/21 +3" in board and 'id="dlg-img"' in board and '"img_g_members"' not in board
-    data = json.loads(board.split('<script id="g-data" type="application/json">')[1].split("</script>")[0])
-    assert data["stats"][1][0] == 24 and data["stages"][-1][1] == 1  # cuenta en "completaron las 21"
+    assert "24 badges" in board and "24/21" not in board and 'id="dlg-img"' in board and '"img_g_members"' not in board
+    data = json.loads(board.split('<script id="g-data" data-part="g-data" type="application/json">')[1].split("</script>")[0])
+    assert data["stats"][1][0] == 24 and data["stages"][-1][1] == 1  # cuenta en "llegaron a 21 o más"
     assert "@" not in json.dumps(data["stats"])  # solo cifras
 
 
@@ -617,3 +618,96 @@ def test_one_day_is_singular():
 
     assert [day_unit(lang, 1) for lang in ("es", "en", "pt")] == ["día", "day", "dia"]
     assert [day_unit(lang, n) for lang, n in (("es", 0), ("en", 2), ("pt", 30))] == ["días", "days", "dias"]
+
+
+def _award(ids):
+    from badgecore import builder_api as api
+    from badgecore import catalog as cat
+
+    return [api.AwardedBadge(cat.BY_KEY[k].api_ids[0], cat.BY_KEY[k].name, "x", 1.7e12) for k in ids]
+
+
+def test_retired_badges_are_kept_and_explained(aws, fake_api, box, mode):
+    """20 vigentes y 4 retiradas: AWS las deja en el perfil, así que cuentan y la página dice de dónde salen."""
+    from badgecore import catalog as cat
+    from mailbot import tokens, web
+
+    mode("open")
+    core = [b.key for b in cat.CORE if b.key != "poll_4w" and b.api_ids]
+    old = ["comment_7", "comment_30", "conversation_starter", "valued_creator"]
+    fake_api["badges"] = _award(core + old)
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    st = web.store().get(web.store().sid_for_email("ana@uni.edu"))
+    assert cat.mix(st.badge_count, st.badge_keys) == (len(core), [cat.BY_KEY[k] for k in sorted(old)], 0)
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert f"{len(core)} vigentes · 4 que AWS retiró y conservas" in page and "Valued Creator" in page
+    assert "Poll" in page  # lo que todavía puede ganar sigue saliendo
+
+
+def test_below_21_there_is_no_champion_view(aws, fake_api, box, mode):
+    from mailbot import tokens, web
+
+    mode("open")
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', sid)}"), None)["body"]
+    assert 'id="logro"' not in page and '"kinds": ["progress"' in page and "que AWS retiró" not in page
+    # la extensión se explica antes de instalarla, y no usarla es una opción a la vista
+    assert "Demo funcional" in page and "Chrome Web Store" in page and 'id="ext-safe"' in page
+    assert 'href="#manual"' in page and 'id="manual"' in page
+
+
+def test_nothing_left_shows_no_empty_sections(aws, fake_api, box, mode):
+    from badgecore import catalog as cat
+    from mailbot import tokens, web
+
+    mode("open")
+    fake_api["badges"] = _award([b.key for b in cat.ALL if b.api_ids])
+    _join(None, "ana@uni.edu", "anap")
+    _confirm(box)
+    sid = web.store().sid_for_email("ana@uni.edu")
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', sid)}"), None)["body"]
+    assert "No te queda nada pendiente" in page and "Tus rachas" not in page and "La siguiente que te conviene" not in page
+
+
+def test_congratulation_image_leaves_out_private_progress(aws, fake_api, box, mode):
+    from badgecore import catalog as cat
+    from mailbot import web
+
+    mode("open")
+    fake_api["badges"] = _award([b.key for b in cat.CORE if b.api_ids] + ["comment_7", "comment_30"])
+    for email, alias in (("ana@uni.edu", "anap"), ("beto@uni.edu", "beto")):
+        _join(None, email, alias)
+    for sid, share in zip([web.store().sid_for_email(e) for e in ("ana@uni.edu", "beto@uni.edu")], (True, False), strict=True):
+        web.store().update(sid, status="active", share_progress=share, badge_count=22, name="Ana P" if share else "Beto Q")
+    cookie, _ = _leader()
+    board = web.handler(event("GET", "/leader", cookies=[cookie]), None)["body"]
+    data = json.loads(board.split('<script id="g-data" data-part="g-data" type="application/json">')[1].split("</script>")[0])
+    assert data["champs"] == [["Ana P", 22]]
+    assert board.count('pill gold21') == 2  # en el panel sí se destacan ambos
+
+
+def test_every_page_has_an_icon_and_the_panel_its_own(aws):
+    from mailbot import web
+
+    assert 'href="/icon-192.png"' in web.handler(event("GET", "/privacidad"), None)["body"]
+    assert 'href="/panel-192.png"' in web.handler(event("GET", "/leader"), None)["body"]
+    for path in ("/favicon.ico", "/icon-180.png", "/panel-180.png", "/panel-192.png", "/panel-512.png"):
+        res = web.handler(event("GET", path), None)
+        assert res["statusCode"] == 200 and res["headers"]["content-type"] == "image/png", path
+    icons = json.loads(web.handler(event("GET", "/panel.webmanifest"), None)["body"])["icons"]
+    assert {i["src"] for i in icons} == {"/panel-192.png", "/panel-512.png"}
+
+
+def test_reaching_21_gets_a_celebration_in_the_email():
+    from badgecore import catalog as cat
+    from mailbot import emails, progress
+    from mailbot.store import Student
+
+    st = Student(sid="s1", email="a@b.co", alias="anap", bp_id="b", name="Ana P", badge_count=22, badge_keys=[])
+    cfg = {"group_name": "G", "leader_name": "L", "leader_phrases": []}
+    subject, html, text = emails.daily(st, progress.build({}, st), cfg, "https://x", new_badges=[], new_milestones=[cat.MILESTONES[-1]])
+    assert subject.startswith("22 badges ·") and "¡Lo lograste, Ana!" in html and "#logro" in html and "22 de 21" not in html
+    assert "¡Lo lograste, Ana!" in text

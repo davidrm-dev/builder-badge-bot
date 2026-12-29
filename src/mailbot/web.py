@@ -283,7 +283,7 @@ def me_page(req: Req, notice: str | None = None) -> dict:
     v = progress.for_student(store(), st)
     ext = tokens.make("ext", st.sid, v=int(st.ext_token_ver or 1))
     return html(pages.me(st, v, c, req.param("t"), ext_token=ext, base=req.base, notice=notice,
-                         ext_latest=extension_version()))
+                         ext_latest=extension_version(), last_badge=store().last_badge(st.sid)))
 
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -312,7 +312,18 @@ def app_manifest(req: Req) -> dict:
     body = {"name": f"Coach · {c['group_name']}", "short_name": "Coach", "start_url": f"/go?t={token}&from=home",
             "scope": "/", "display": "browser", "background_color": "#0f0f14", "theme_color": "#0f0f14",
             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+    return {"statusCode": 200, "headers": {"content-type": "application/manifest+json", "cache-control": "no-store"},
+            "body": json.dumps(body, ensure_ascii=False)}
+
+
+def panel_manifest(req: Req) -> dict:
+    """Para que el panel del líder tenga su propio ícono al ponerlo en la pantalla de inicio."""
+    icons = [{"src": f"/panel-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
+             for n, p in ((192, "any"), (512, "any"), (512, "maskable"))]
+    body = {"name": f"Panel · {cfg()['group_name']}", "short_name": "Panel SBG", "start_url": "/leader", "scope": "/",
+            "display": "browser", "background_color": "#0f0f14", "theme_color": "#0f0f14", "icons": icons}
     return {"statusCode": 200, "headers": {"content-type": "application/manifest+json", "cache-control": "no-store"},
             "body": json.dumps(body, ensure_ascii=False)}
 
@@ -827,7 +838,9 @@ ROUTES = {
     ("GET", "/go"): go_page, ("POST", "/go"): go_post,
     ("GET", "/app"): app_page, ("GET", "/app.webmanifest"): app_manifest,
     ("GET", "/icon-180.png"): lambda req: _png("icon-180.png"), ("GET", "/icon-192.png"): lambda req: _png("icon-192.png"),
-    ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"),
+    ("GET", "/icon-512.png"): lambda req: _png("icon-512.png"), ("GET", "/favicon.ico"): lambda req: _png("icon-192.png"),
+    ("GET", "/panel-180.png"): lambda req: _png("panel-180.png"), ("GET", "/panel-192.png"): lambda req: _png("panel-192.png"),
+    ("GET", "/panel-512.png"): lambda req: _png("panel-512.png"), ("GET", "/panel.webmanifest"): panel_manifest,
     ("GET", "/privacidad"): privacy, ("GET", "/extension.zip"): extension_zip,
     ("GET", "/me"): me_page, ("POST", "/me/check"): me_check, ("POST", "/me/prefs"): me_prefs,
     ("POST", "/me/pause"): me_pause, ("POST", "/me/sync"): me_sync, ("POST", "/me/streak"): me_streak, ("POST", "/me/ext"): me_ext,

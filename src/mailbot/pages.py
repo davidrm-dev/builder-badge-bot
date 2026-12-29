@@ -218,8 +218,74 @@ def incentives_block(st: Student, cfg: dict, lang: str) -> str:
 </div></section>"""
 
 
+def _champion(lang: str, first: str) -> str:
+    """Lo primero que ve quien llegó a 21."""
+    return (f'<div class="champ" id="logro"><span class="cup">{r.icon("trophy", 64)}</span><div><h1>{r.esc(t(lang, "champ_t", first=first))}</h1>'
+            f'<p>{r.esc(t(lang, "champ_b"))}</p><button type="button" data-image="done">{r.icon("image")}{r.esc(t(lang, "champ_btn"))}</button></div></div>')
+
+
+def _mix_line(lang: str, v: View) -> str:
+    """De qué se compone la cuenta, cuando no son solo las vigentes: explica por qué alguien tiene más de 21."""
+    current, retired, other = cat.mix(v.count, v.earned)
+    if not retired:
+        return ""
+    count = lambda key, n: t(lang, key + ("_1" if n == 1 else ""), n=n)
+    parts = [count("mix_current", current), count("mix_retired", len(retired))] + ([t(lang, "mix_other", n=other)] if other else [])
+    return (f'<p style="margin:0 0 4px"><b>{r.esc(" · ".join(parts))}</b></p>'
+            f'<p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "mix_names", names=", ".join(b.name for b in retired)))}</p>')
+
+
+def _ext_safety(lang: str) -> str:
+    """Qué pasa al usar la extensión, antes de pedir que la instalen: qué hace, qué no y qué muestra Chrome."""
+    group = lambda title, keys: (f'<p style="margin:10px 0 0"><b>{r.esc(t(lang, title))}</b></p><ul class="plain small">'
+                                 + "".join(f"<li>{r.esc(t(lang, k))}</li>" for k in keys) + "</ul>")
+    return (f'<details id="ext-safe" class="only-desk" open><summary>{r.icon("shield")}{r.esc(t(lang, "ext_safe_t"))}</summary>'
+            + group("ext_do_t", ("ext_do_1", "ext_do_2", "ext_do_3")) + group("ext_not_t", ("ext_not_1", "ext_not_2", "ext_not_3"))
+            + group("ext_see_t", ("ext_see_1", "ext_see_2", "ext_see_3"))
+            + f'<p class="small muted">{r.esc(t(lang, "ext_safe_end"))}</p></details>')
+
+
+def _by_hand(lang: str) -> str:
+    return (f'<div class="notice" style="margin:0 0 14px;background:var(--bg)"><b>{r.esc(t(lang, "man_t"))}</b>'
+            f'<p class="small" style="margin:4px 0 10px">{r.esc(t(lang, "man_b"))}</p>'
+            f'<a class="btn ghost" href="#manual" id="by-hand" style="white-space:normal">{r.icon("hand")}{r.esc(t(lang, "man_btn"))}</a></div>')
+
+
+def _image_data(st: Student, v: View, cfg: dict, visit_days: int, last_badge: tuple | None) -> dict:
+    """Lo que se puede contar en una imagen. Solo se ofrecen las que tienen algo que decir."""
+    lang = norm(st.lang)
+    goal = next((s.goal for s in v.streaks if s.metric == "visit" and s.goal > visit_days), None)
+    left = v.milestone[0] - v.count if v.milestone else 0
+    kinds = ((["done"] if v.count >= cat.GOAL else []) + ["progress"] + (["streak"] if visit_days > 1 else [])
+             + (["prize"] if v.milestone else []) + (["badge"] if last_badge else []))
+    extra = max(0, v.count - cat.GOAL)
+    return {
+        "kinds": kinds, "count": v.count, "goal": cat.GOAL, "colors": r.TILES, "alias": st.alias, "name": st.name or st.alias,
+        "group": cfg["group_name"], "streak": visit_days, "word": t(lang, "story_word"), "days": t(lang, "story_days"),
+        "progress": {"title": t(lang, "story_title"), "sub": t(lang, "story_more", n=extra) if extra else t(lang, "story_of21")},
+        "done": {"title": t(lang, "i_done_t"), "body": t(lang, "i_done_more" if extra else "i_done_b", n=v.count)},
+        "visits": {"title": t(lang, "i_streak_t"), "goal": goal, "goalText": t(lang, "i_streak_goal", n=goal) if goal else ""},
+        "prize": {"title": t(lang, "i_prize_t"), "left": left, "word": t(lang, "i_prize_w1" if left == 1 else "i_prize_w"),
+                  "for": t(lang, "i_prize_for", reward=cat.pick(v.milestone[1], lang)), "at": v.milestone[0]} if v.milestone else None,
+        "badge": {"title": t(lang, "i_badge_t"), "name": last_badge[0],
+                  "on": t(lang, "i_badge_on", date=f"{short_date(last_badge[1], lang)} {last_badge[1].year}") if last_badge[1] else "",
+                  "n": t(lang, "i_badge_n1" if v.count == 1 else "i_badge_n", n=v.count)} if last_badge else None,
+    }
+
+
+def _image_dialog(lang: str, kinds: list[str]) -> str:
+    return f"""<dialog id="dlg-story" aria-labelledby="dlg-story-t">
+  <div class="dlg-head"><h2 id="dlg-story-t">{r.esc(t(lang, "img_dlg"))}</h2><button type="button" class="x" data-close aria-label="{r.esc(t(lang, "l_close"))}">×</button></div>
+  <div class="dlg-body"><div class="opts">{r.radios("ikind", t(lang, "img_what"), [(k, t(lang, "k_" + k)) for k in kinds])}
+    <div>{r.radios("ifmt", t(lang, "l_img_fmt"), [("story", t(lang, "l_img_story")), ("post", t(lang, "l_img_post"))])}
+    <div style="height:18px"></div>{r.radios("itheme", t(lang, "img_theme"), [("dark", t(lang, "img_dark")), ("light", t(lang, "img_light"))])}</div></div>
+    <img class="shot" alt="{r.esc(t(lang, "img_alt"))}">
+    <button type="button" data-save>{r.icon("download")}{r.esc(t(lang, "l_img_save"))}</button>
+  </div></dialog>"""
+
+
 def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str = "", notice: str | None = None,
-       ext_latest: str = "") -> str:
+       ext_latest: str = "", last_badge: tuple | None = None) -> str:
     lang = norm(st.lang)
     cutoff = clock(sk.cutoff_local(st.tz), lang)
     hidden = f'<input type="hidden" name="t" value="{r.esc(token)}">'
@@ -253,7 +319,7 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
         f'<div style="flex:1 1 110px"><label for="have_{s.metric}">{r.esc(t(lang, "m_" + s.metric))}</label>'
         f'<input id="have_{s.metric}" name="{s.metric}" type="number" inputmode="numeric" min="1" max="{MAX_DECLARED}"></div>'
         for s in v.streaks if not s.weekly)
-    streak_form = (f'<details style="margin-top:14px"><summary>{r.esc(t(lang, "me_streak_t"))}</summary>'
+    streak_form = (f'<details id="manual" style="margin-top:14px"><summary>{r.esc(t(lang, "me_streak_t"))}</summary>'
                    f'<p class="small only-desk"><a href="#ext-card">{r.esc(t(lang, "me_streak_ext"))}</a></p>'
                    f'<p class="small muted">{r.esc(t(lang, "me_streak_b"))}</p>'
                    f'<form method="post" action="/me/streak">{hidden}<div class="row">{fields}</div>'
@@ -270,26 +336,36 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     paused = st.status in ("paused", "unsubscribed")
     # La racha sigue contando después de ganar sus badges: se toma la guardada si es mayor.
     visit_days = max(v.best_visit, cached_streak(st, "visit")[0])
-    extra = max(0, v.count - cat.GOAL)
-    story = json.dumps({
-        "count": v.count, "goal": cat.GOAL, "colors": r.TILES, "alias": st.alias, "group": cfg["group_name"],
-        "title": t(lang, "story_title"), "word": t(lang, "story_word"),
-        "sub": t(lang, "story_more", n=extra) if extra else t(lang, "story_of21"),
-        "streak": visit_days, "days": t(lang, "story_days"), "next": ms,
-    }, ensure_ascii=False).replace("</", "<\\/")
+    first = (st.name or st.alias).split(" ")[0]
+    done = v.count >= cat.GOAL
+    images = _image_data(st, v, cfg, visit_days, last_badge)
+    story = json.dumps(images, ensure_ascii=False).replace("</", "<\\/")
     note = f'<p class="notice" role="status">{r.esc(notice)}</p>' if notice else ""
+    streaks_html = f"""<h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("flame", 20)}</span>{r.esc(t(lang, "streaks"))}</h2>
+<p class="small muted">{r.esc(t(lang, "streak_src_aws", when=_when(st.aws_sync_at, st, lang)) if st.aws_sync_at else t(lang, "streak_src_coach"))}</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))">{"".join(streak_cards)}</div>
+{streak_form}""" if streak_cards else ""
+    targets_html = f"""<h2 class="ico-title"><span class="ico-tile">{r.icon("target", 20)}</span>{r.esc(t(lang, "focus"))}</h2>
+<div class="grid">{targets}</div>""" if targets else ""
+    # Quien ya ganó todas las de racha no tiene rachas ni siguiente badge: esas secciones no salen vacías.
+    side = f"""<div>
+    {streaks_html}
+    {targets_html}
+  </div>""" if streak_cards or targets else ""
     inner = f"""
 <main>
 <section class="band"><div class="wrap">
   {note}
-  <p class="muted" style="margin:0">{r.esc(t(lang, "hello", first=(st.name or st.alias).split(" ")[0]))} @{r.esc(st.alias)}</p>
-  <div class="big">{v.count}<small>{r.esc(t(lang, "of_goal_more", n=v.count - cat.GOAL) if v.count > cat.GOAL else t(lang, "of_goal"))}</small></div>
-  {r.web_tiles(v.count, total=max(cat.GOAL, v.count))}
+  {_champion(lang, first) if done else ""}
+  <p class="muted" style="margin:0">{r.esc(t(lang, "hello", first=first))} @{r.esc(st.alias)}</p>
+  <div class="big">{v.count}<small>{r.esc(t(lang, "of_goal_more" if v.count > cat.GOAL else "of_goal"))}</small></div>
+  {r.web_tiles(v.count)}
+  {_mix_line(lang, v)}
   <p class="lead" style="margin:0">{r.esc(ms)}</p>
   <p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "rewards_note", date=short_date(cat.REWARDS_AS_OF, lang) + " " + str(cat.REWARDS_AS_OF.year)))}
   <a href="{r.esc(cat.LINKS["rewards"])}" target="_blank" rel="noopener">{r.esc(t(lang, "rewards_link"))}</a></p>
-  <div class="row" style="margin-top:18px;align-items:center"><button type="button" id="story-btn">{r.icon("image")}{r.esc(t(lang, "story_btn"))}</button>
-  <span class="small muted" id="story-state" role="status" data-saved="{r.esc(t(lang, "story_saved"))}">{r.esc(t(lang, "story_hint"))}</span></div>
+  <div class="row" style="margin-top:18px;align-items:center"><button type="button" id="story-btn">{r.icon("image")}{r.esc(t(lang, "img_btn"))}</button>
+  <span class="small muted">{r.esc(t(lang, "img_hint"))}</span></div>
   <script id="story-data" type="application/json">{story}</script>
 </div></section>
 <section class="band only-touch" style="padding-top:0"><div class="wrap"><div class="card">
@@ -300,18 +376,11 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
 <section class="band" style="padding-top:0"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <div>
     <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("calendar", 20)}</span>{r.esc(t(lang, "today"))}</h2>
-    <p class="small muted">{r.esc(t(lang, "cutoff", time=cutoff))}</p>
+    <p class="small muted">{r.esc(t(lang, "cutoff", time=cutoff) if v.daily or v.weekly else t(lang, "today_none"))}</p>
     {"".join(task_row(task, d) for task, d in v.daily)}
     {("<h3 style='margin-top:24px'>" + r.esc(t(lang, "this_week")) + "</h3>" + "".join(task_row(task, d) for task, d in v.weekly)) if v.weekly else ""}
   </div>
-  <div>
-    <h2 class="ico-title" style="margin-top:0"><span class="ico-tile">{r.icon("flame", 20)}</span>{r.esc(t(lang, "streaks"))}</h2>
-    <p class="small muted">{r.esc(t(lang, "streak_src_aws", when=_when(st.aws_sync_at, st, lang)) if st.aws_sync_at else t(lang, "streak_src_coach"))}</p>
-    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))">{"".join(streak_cards)}</div>
-    {streak_form}
-    <h2 class="ico-title"><span class="ico-tile">{r.icon("target", 20)}</span>{r.esc(t(lang, "focus"))}</h2>
-    <div class="grid">{targets}</div>
-  </div>
+  {side}
 </div></section>
 <section class="band" style="background:var(--card)"><div class="wrap" style="display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
   <form method="post" action="/me/prefs">{hidden}
@@ -328,8 +397,11 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
   <div>
     <section class="card ext" id="ext-card" style="margin-top:28px">
       <h3 class="ico-title" style="margin:0 0 6px"><span class="ico-tile">{r.icon("puzzle", 20)}</span>{r.esc(t(lang, "ext_title"))}</h3>
-      <p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "ext_what"))}</p>
+      <p class="small" style="margin:0 0 8px"><span class="pill">{r.esc(t(lang, "ext_demo_pill"))}</span></p>
+      <p class="small muted" style="margin:0 0 12px">{r.esc(t(lang, "ext_what"))} {r.esc(t(lang, "ext_demo"))}</p>
+      {_ext_safety(lang)}
       {ext_status(st, lang, ext_latest)}
+      {_by_hand(lang) if fields else ""}
       <div class="only-desk"><details id="ext-steps"><summary class="btn ghost">{r.esc(t(lang, "ext_how"))}</summary>
       <p class="small muted">{r.esc(t(lang, "ext_note"))}</p>
       <ol class="steps">
@@ -358,53 +430,101 @@ def me(st: Student, v: View, cfg: dict, token: str, *, ext_token: str, base: str
     <p class="small muted" style="margin-top:24px">{r.esc(t(lang, "me_autocount"))}</p>
   </div>
 </div></section>
+{_image_dialog(lang, images["kinds"])}
 </main>{PHOTO_JS}{EXT_JS}{STORY_JS}"""
     return _shell(lang, t(lang, "me_title"), inner, cfg)
 
 
 STORY_JS = "<script>" + r.CANVAS_JS + r"""
 (function () {
-  var b = document.getElementById('story-btn');
-  if (!b) return;
-  var D = JSON.parse(document.getElementById('story-data').textContent), K = window.bbbCanvas;
-  function draw(top) {
-    // 1080x1920 (9:16). Arriba y abajo quedan márgenes amplios: Instagram los tapa con su barra.
-    var s = K.start(1080, 1920, D.colors), x = s.x, L = 84, CW = 912, y = top || 0;
-    x.fillStyle = '#a9a9b8'; K.font(x, 600, 36); y = K.wrap(x, D.group, L, y, CW, 46) + 16;
-    x.fillStyle = '#ffffff'; K.font(x, 800, 52); y = K.wrap(x, D.title, L, y, CW, 62) + 34;
-    K.font(x, 900, 240); x.fillText(String(D.count), L - 8, y); var nw = x.measureText(String(D.count)).width;
-    x.fillStyle = '#a9a9b8'; K.font(x, 700, 56); x.fillText(D.word, L + nw + 20, y + 150);
-    y += 248;
-    x.fillStyle = '#d6d6e0'; K.font(x, 500, 38); y = K.wrap(x, D.sub, L, y, CW, 50) + 40;
-    var n = Math.max(D.goal, D.count), gap = 18, size = (CW - gap * 6) / 7, rows = Math.ceil(n / 7);
-    for (var i = 0; i < n; i++) {
-      x.fillStyle = i < D.count ? D.colors[i % 7] : '#262630';
-      K.box(x, L + (i % 7) * (size + gap), y + Math.floor(i / 7) * (size + gap), size, size, 20); x.fill();
+  var dlg = document.getElementById('dlg-story'), raw = document.getElementById('story-data');
+  if (!dlg || !raw) return;
+  var D = JSON.parse(raw.textContent), K = window.bbbCanvas, L = 84, CW = 912;
+  function write(s, weight, size, color, text, y, rows, lead) {  // texto que se achica si no cabe
+    var x = s.x; size = K.fit(x, weight, size, text, CW, rows || 2); K.font(x, weight, size); x.fillStyle = color;
+    return K.wrap(x, text, L, y, CW, Math.round(size * (lead || 1.2)));
+  }
+  function big(s, value, word, color, y, size) {
+    var x = s.x; x.fillStyle = color; K.font(x, 900, size); x.fillText(value, L - 8, y);
+    var w = x.measureText(value).width; x.fillStyle = s.p.mute; K.font(x, 700, 52);
+    K.wrap(x, word, L + w + 20, y + size * 0.62, CW - w - 20, 58);
+    return y + size * 1.02;
+  }
+  function sign(s, y) {
+    y = write(s, 700, 44, s.p.ink, '@' + D.alias, y, 1);
+    return write(s, 500, 30, s.p.mute, 'builder.aws.com/community/@' + D.alias, y + 8, 2, 1.35);
+  }
+  var paint = {
+    done: function (s, y, story) {
+      y = K.cup(s, L, y, story ? 260 : 170) + (story ? 56 : 36);
+      y = write(s, 900, story ? 150 : 124, s.p.ink, D.done.title, y, 1, 1.05) + 14;
+      y = write(s, 500, 44, s.p.soft, D.done.body, y, 3, 1.3) + (story ? 52 : 36);
+      return sign(s, K.tiles(s, D.colors, D.count, D.goal, L, y, story ? CW : 620) + (story ? 60 : 40));
+    },
+    progress: function (s, y, story) {
+      y = write(s, 800, 52, s.p.ink, D.progress.title, y) + 30;
+      y = big(s, String(D.count), D.word, s.p.ink, y, 240);
+      y = write(s, 500, 38, s.p.soft, D.progress.sub, y, 2, 1.3) + 40;
+      y = K.tiles(s, D.colors, D.count, D.goal, L, y, story ? CW : 700) + 48;
+      if (D.prize && story) y = write(s, 500, 38, s.p.soft, D.prize.left + ' ' + D.prize.word + ' ' + D.prize['for'] + '.', y, 3, 1.35) + 48;
+      return sign(s, y);
+    },
+    streak: function (s, y, story) {
+      var x = s.x, n = Math.max(D.visits.goal || D.streak, 7), cols = n > 45 ? 15 : (n > 7 ? 10 : 7), gap = 12, size = (CW - gap * (cols - 1)) / cols;
+      if (!story) size = Math.min(size, 58);
+      y = write(s, 800, 60, s.p.ink, D.visits.title, y) + 30;
+      y = big(s, String(D.streak), '', s.num('#ffcf3a'), y, story ? 340 : 260);
+      y = write(s, 600, 46, s.p.ink, D.days, y, 2, 1.3) + 48;
+      for (var i = 0; i < n; i++) {  // un cuadrito por día, hasta la siguiente meta
+        x.fillStyle = i < D.streak ? D.colors[(i * 3) % 7] : s.p.empty;
+        K.box(x, L + (i % cols) * (size + gap), y + Math.floor(i / cols) * (size + gap), size, size, size * 0.17); x.fill();
+      }
+      y += Math.ceil(n / cols) * (size + gap) + 36;
+      if (D.visits.goalText) y = write(s, 500, 38, s.p.soft, D.visits.goalText, y) + 48;
+      return sign(s, y);
+    },
+    prize: function (s, y, story) {
+      var x = s.x, P = D.prize;
+      y = write(s, 800, 60, s.p.ink, P.title, y) + 30;
+      y = big(s, String(P.left), P.word, s.num('#3fd0a8'), y, story ? 340 : 280);
+      y = write(s, 700, 54, s.p.ink, P['for'], y + 6, 3, 1.25) + 56;
+      var gap = 10, w = (CW - gap * (P.at - 1)) / P.at, h = story ? 96 : 76;
+      for (var i = 0; i < P.at; i++) { x.fillStyle = i < D.count ? D.colors[(i * 3) % 7] : s.p.empty; K.box(x, L + i * (w + gap), y, w, h, Math.min(14, w * 0.2)); x.fill(); }
+      y = write(s, 700, 40, s.p.soft, D.count + ' / ' + P.at, y + h + 26, 1) + (story ? 70 : 44);
+      return sign(s, y);
+    },
+    badge: function (s, y, story) {
+      var x = s.x, B = D.badge, h = story ? 620 : 470, col = D.colors[(D.count * 3) % 7];
+      y = write(s, 800, 60, s.p.ink, B.title, y) + 40;
+      x.fillStyle = col; K.box(x, L, y, CW, h, 48); x.fill();
+      x.fillStyle = '#111114';  // el glifo de las baldosas, en grande
+      x.beginPath(); x.arc(L + 130, y + 130, 62, 0, 7); x.fill();
+      var size = K.fit(x, 900, story ? 110 : 92, B.name, CW - 120, 3); K.font(x, 900, size);
+      var rows = K.lines(x, B.name, CW - 120).length, lh = Math.round(size * 1.08);
+      K.wrap(x, B.name, L + 60, y + h - 60 - rows * lh, CW - 120, lh);
+      if (col === '#2f5bff') { x.fillStyle = '#ffffff'; K.wrap(x, B.name, L + 60, y + h - 60 - rows * lh, CW - 120, lh); }
+      y += h + 44;
+      if (B.on) y = write(s, 700, 42, s.p.ink, B.on, y, 1) + 12;
+      y = write(s, 500, 38, s.p.soft, B.n, y, 2, 1.3) + (story ? 70 : 40);
+      return sign(s, y);
     }
-    y += rows * size + (rows - 1) * gap + 48;
-    if (D.streak > 1) {
-      x.fillStyle = '#1c1c26'; K.box(x, L, y, CW, 170, 28); x.fill();
-      x.fillStyle = D.colors[2]; K.font(x, 900, 100); x.fillText(String(D.streak), L + 36, y + 30);
-      var sw = x.measureText(String(D.streak)).width;
-      x.fillStyle = '#ffffff'; K.font(x, 600, 36);
-      var tl = K.lines(x, D.days, CW - sw - 110);
-      K.wrap(x, D.days, L + 36 + sw + 30, y + (170 - tl.length * 46) / 2, CW - sw - 110, 46);
-      y += 170 + 44;
-    }
-    x.fillStyle = '#d6d6e0'; K.font(x, 500, 38); y = K.wrap(x, D.next, L, y, CW, 52) + 44;
-    y += 16;
-    x.fillStyle = '#ffffff'; K.font(x, 700, 44); x.fillText('@' + D.alias, L, y);
-    x.fillStyle = '#a9a9b8'; K.font(x, 500, 30); y = K.wrap(x, 'builder.aws.com/community/@' + D.alias, L, y + 60, CW, 40);
-    // Primera pasada solo mide; la segunda centra el bloque en la historia.
-    if (top == null) return draw(Math.max(170, (1920 - y) / 2 - 50));
-    return s.c;
+  };
+  function draw(kind, fmt, light) {
+    return K.centered(fmt, D.colors, light, function (s, y, story) {
+      return paint[kind](s, write(s, 600, 34, s.p.mute, D.group, y, 2, 1.25) + (story ? 26 : 16), story);
+    });
   }
   window.bbbStory = draw;  // para probarla
-  b.addEventListener('click', function () {
-    K.save(draw(), 'mi-avance-builder.png', function () {
-      var st = document.getElementById('story-state'); st.textContent = st.dataset.saved;
-    });
+  var show = K.studio(dlg, draw, 'builder-center');
+  document.querySelectorAll('#story-btn,[data-image]').forEach(function (b) {
+    b.addEventListener('click', function () { show(b.dataset.image); dlg.showModal(); });
   });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+  // «Registrar mis rachas a mano» abre el formulario, que está plegado más arriba.
+  function byHand() { var d = document.getElementById('manual'); if (d) { d.open = true; d.querySelector('input[type=number]').focus(); } }
+  var hand = document.getElementById('by-hand');
+  if (hand) hand.addEventListener('click', function () { setTimeout(byHand, 0); });
+  if (location.hash === '#manual') byHand();
 })();
 </script>"""
 
@@ -475,8 +595,8 @@ def app_page(lang: str, cfg: dict, token: str) -> str:
     """Instrucciones para dejar el coach en la pantalla de inicio (iPhone y Android).
     El ícono abre /go, que marca la visita y sigue a Builder Center."""
     tq = r.esc(token)
-    head = (f'<link rel="manifest" href="/app.webmanifest?t={tq}"><link rel="apple-touch-icon" href="/icon-180.png">'
-            f'<link rel="icon" href="/icon-192.png"><meta name="apple-mobile-web-app-title" content="Coach">'
+    head = (f'<link rel="manifest" href="/app.webmanifest?t={tq}">'
+            f'<meta name="apple-mobile-web-app-title" content="Coach">'
             '<meta name="theme-color" content="#0f0f14">')
     steps = lambda keys: "".join(f"<li>{r.esc(t(lang, k))}</li>" for k in keys)
     data = json.dumps({"go": f"/go?t={token}&from=home"}).replace("</", "<\\/")

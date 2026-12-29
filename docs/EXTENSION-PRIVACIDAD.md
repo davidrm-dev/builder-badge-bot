@@ -16,15 +16,16 @@ En `builder.aws.com` detecta tres cosas:
 Cuando pasa una de ellas, le envía al coach de tu grupo el nombre de la tarea (`visit`, `read` o `like`).
 El coach la guarda con la fecha para llevar tus rachas.
 
-Además, una vez al día lee **tu propio avance** en las badges de racha de visitas y de likes, el mismo que
-ves en tu perfil (por ejemplo, «81 de 90 días»). Lo pide a Builder Center desde la misma página, con la sesión
+Además, una vez al día lee **tu propio avance** en las badges de racha (visitas, likes, encuesta, artículo
+y voto semanales), el mismo que ves en tu perfil (por ejemplo, «81 de 90 días»). Lo pide a Builder Center desde la misma página, con la sesión
 que ya tienes abierta. La sesión no sale de la página: la extensión no la guarda ni la envía. Al coach solo le
-pasa los dos números y la fecha, para que tu racha en el coach sea la misma que la de AWS.
+pasa cuánto lleva cada racha y la fecha, para que tu racha en el coach sea la misma que la de AWS.
 
 ## Qué datos envía y a dónde
 
 - **El nombre de la tarea** (`visit`, `read` o `like`).
-- **Tus rachas de visitas y de likes en AWS**: el número de días y la fecha, una vez al día.
+- **Tus rachas en AWS** (visitas, likes, encuesta, artículo y voto semanales): cuántos días o semanas llevan y
+  la fecha, una vez al día.
 - **Un código de conexión** que identifica tu inscripción en el coach.
 
 Los envía solo a la dirección del coach de tu grupo, la que conectaste tú desde tu página «Mi avance». Esa
@@ -74,15 +75,16 @@ badge coach. It is not an Amazon Web Services product and is not affiliated with
 When one of them happens, it sends the task name (`visit`, `read` or `like`) to your group's coach, which
 stores it with the date to track your streaks.
 
-Once a day it also reads **your own progress** on the visit and like streak badges, the same numbers your
-profile shows (for example, "81 of 90 days"). It asks Builder Center from the page itself, with the session you
+Once a day it also reads **your own progress** on the streak badges (visits, likes, and the weekly poll,
+article and vote), the same numbers your profile shows (for example, "81 of 90 days"). It asks Builder Center from the page itself, with the session you
 already have open. The session never leaves the page and the extension doesn't store or send it. The coach
-only gets the two numbers and the date, so your streak in the coach matches AWS's.
+only gets each streak's count and the date, so your streak in the coach matches AWS's.
 
 **What it sends and where.** It sends three things:
 
 - the task name,
-- your visit and like streaks on AWS: the number of days and the date, once a day,
+- your streaks on AWS (visits, likes, and the weekly poll, article and vote): how many days or weeks, and the
+  date, once a day,
 - a connection code that identifies your enrollment in the coach.
 
 They go only to your group's coach address, the one you connected from your "My progress" page. That

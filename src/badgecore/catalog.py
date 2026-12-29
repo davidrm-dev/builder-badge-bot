@@ -84,6 +84,19 @@ TASKS = DAILY_TASKS + WEEKLY_TASKS
 PHASES = sorted({b.phase for b in CORE})
 
 
+def tally(count: int) -> str:
+    """13/21 hasta la meta; de ahí en adelante, la cuenta real (hay quien tiene más, porque conserva las retiradas)."""
+    return f"{count}/{GOAL}" if count <= GOAL else f"{count} badges"
+
+
+def mix(count: int, keys) -> tuple[int, list[Badge], int]:
+    """De qué se compone la cuenta: (vigentes, retiradas que conserva, otras que no están en el catálogo)."""
+    have = [BY_KEY[k] for k in keys or () if k in BY_KEY]
+    current = sum(1 for b in have if b.earnable and not b.bonus)
+    retired = [b for b in have if b.retired]
+    return current, retired, max(0, count - current - len(retired))
+
+
 def _norm(text: str) -> str:
     return "".join(ch for ch in text.lower() if ch.isalnum())
 

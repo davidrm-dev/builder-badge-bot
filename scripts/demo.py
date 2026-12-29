@@ -19,9 +19,9 @@ from mailbot.sync import refresh_streak_cache
 
 # (nombre, badges, racha de visitas, días desde la última visita, comparte avance, estado, mes de ingreso)
 PEOPLE = [
-    ("Valentina Ríos", 21, 47, 0, True, "active", "2026-10"),
-    ("Santiago Herrera", 15, 33, 0, True, "active", "2026-10"),
-    ("Camila Duarte", 13, 12, 1, True, "active", "2026-11"),  # en riesgo: entró ayer, hoy no
+    ("Valentina Ríos", 24, 47, 0, True, "active", "2026-10"),
+    ("Santiago Herrera", 21, 33, 0, True, "active", "2026-10"),
+    ("Claudia Duarte", 13, 12, 1, True, "active", "2026-11"),  # en riesgo: entró ayer, hoy no
     ("Mateo Salazar", 9, 8, 0, False, "active", "2026-11"),  # avance privado
     ("Isabella Cárdenas", 8, 6, 1, True, "active", "2026-11"),
     ("Sebastián Mora", 7, 7, 0, True, "active", "2026-11"),
@@ -50,7 +50,8 @@ def _alias(name: str) -> str:
 
 def _awarded(count: int) -> list[api.AwardedBadge]:
     out = []
-    for b in sorted(cat.CORE, key=lambda b: b.phase)[:count]:
+    # Pasadas las 21 vigentes, las retiradas: quien las ganó antes de diciembre de 2026 las conserva.
+    for b in [*sorted(cat.CORE, key=lambda b: b.phase), *(b for b in cat.ALL if b.retired)][:count]:
         out.append(api.AwardedBadge(b.api_ids[0] if b.api_ids else f"demo.{b.key}", b.name, b.category, 1.79e9))
     return out
 

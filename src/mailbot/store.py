@@ -237,6 +237,12 @@ class Store:
     def badge_ids(self, sid: str) -> set[str]:
         return {i["sk"].split("#", 1)[1] for i in self._items(f"S#{sid}", "BADGE#")}
 
+    def last_badge(self, sid: str) -> tuple[str, date | None] | None:
+        """La badge más reciente: (nombre, día UTC). AWS a veces manda la fecha en milisegundos."""
+        items = [(float(i.get("awarded_epoch") or 0), i.get("display_name") or "") for i in self._items(f"S#{sid}", "BADGE#")]
+        epoch, name = max(((e / 1000 if e > 1e11 else e, n) for e, n in items if n), default=(0, ""))
+        return (name, datetime.fromtimestamp(epoch, UTC).date() if epoch else None) if name else None
+
     def save_badge(self, sid: str, badge_id: str, key: str | None, name: str, epoch) -> None:
         self.table.put_item(Item={
             "pk": f"S#{sid}", "sk": f"BADGE#{badge_id}", "badge_key": key, "display_name": name,
