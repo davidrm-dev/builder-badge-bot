@@ -419,6 +419,8 @@ S["es"].update({
     "privacy_link": "Cómo usamos tus datos",
     "not_official": "Lo hace el grupo. No es un producto oficial de AWS.",
     "me_autocount": "Las badges las leemos de tu perfil público de Builder Center. Las rachas las marcas tú (o la extensión), porque Builder Center no publica ese avance. Este botón de revisar solo trae badges: no cambia tus días de racha.",
+    "ext_pull": "Traer mis días de AWS",
+    "me_streak_ext": "En un computador, la extensión de Chrome los trae sola desde AWS.",
     "me_streak_t": "¿Los días no coinciden con Builder Center?",
     "me_streak_b": "Pasa si ya llevabas racha antes de entrar aquí: el coach solo cuenta los días marcados aquí. Si hoy ya entraste, marca primero la visita de hoy. Después escribe los días que muestra tu perfil de Builder Center (en «28 de 30», escribe 28).",
     "me_streak_ok": "Listo, tus días quedaron al día.",
@@ -546,6 +548,8 @@ S["en"].update({
     "privacy_link": "How we use your data",
     "not_official": "Made by the group. Not an official AWS product.",
     "me_autocount": "We read your badges from your public Builder Center profile. Streaks are checked off by you (or the extension), because Builder Center doesn't publish that progress. The check button only brings in badges; it doesn't change your streak days.",
+    "ext_pull": "Bring in my AWS days",
+    "me_streak_ext": "On a computer, the Chrome extension brings them in from AWS on its own.",
     "me_streak_t": "Days don't match Builder Center?",
     "me_streak_b": "This happens if you already had a streak before joining: the coach only counts days logged here. If you visited today, mark today's visit first. Then type the days your Builder Center profile shows (for \"28 of 30\", type 28).",
     "me_streak_ok": "Done, your days are up to date.",
@@ -671,6 +675,8 @@ S["pt"].update({
     "privacy_link": "Como usamos seus dados",
     "not_official": "Feito pelo grupo. Não é um produto oficial da AWS.",
     "me_autocount": "Lemos suas badges do seu perfil público do Builder Center. As sequências você marca (ou a extensão), porque o Builder Center não publica esse progresso. O botão de verificar só traz badges: não muda os dias da sequência.",
+    "ext_pull": "Trazer meus dias da AWS",
+    "me_streak_ext": "No computador, a extensão do Chrome traz os dias da AWS sozinha.",
     "me_streak_t": "Os dias não batem com o Builder Center?",
     "me_streak_b": "Acontece se você já tinha uma sequência antes de entrar aqui: o coach só conta os dias marcados aqui. Se você já entrou hoje, marque primeiro a visita de hoje. Depois escreva os dias que aparecem no seu perfil do Builder Center (em «28 de 30», escreva 28).",
     "me_streak_ok": "Pronto, seus dias estão em dia.",
@@ -807,7 +813,7 @@ for _lang, _texts in {
         "ext_s4": "Toca «Cargar descomprimida» y elige la carpeta builder-badge-coach.",
         "ext_s5": "Vuelve a esta página, recárgala y toca «Conectar la extensión».",
         "ext_connect": "Conectar la extensión",
-        "ext_connected": "Conectada. Desde ahora marca tu visita sola cuando entras a Builder Center.",
+        "ext_connected": "Conectada. Cuando abres Builder Center con tu sesión iniciada, marca tu visita y trae tus días de AWS. Recarga esta página para verlos.",
         "ext_missing": "No veo la extensión en este navegador. Termina los pasos de arriba y recarga esta página.",
         "ext_manual": "¿No funciona el botón? Conéctala a mano",
         "ext_manual_hint": "Abre la extensión (el ícono de rompecabezas de Chrome) y pega estos dos datos. Si compartes el código por error, genera otro.",
@@ -829,7 +835,7 @@ for _lang, _texts in {
         "ext_s4": "Click “Load unpacked” and choose the builder-badge-coach folder.",
         "ext_s5": "Come back to this page, reload it and click “Connect the extension”.",
         "ext_connect": "Connect the extension",
-        "ext_connected": "Connected. From now on it logs your visit when you open Builder Center.",
+        "ext_connected": "Connected. When you open Builder Center signed in, it logs your visit and brings in your AWS days. Reload this page to see them.",
         "ext_missing": "I can't see the extension in this browser. Finish the steps above and reload this page.",
         "ext_manual": "Button not working? Connect it by hand",
         "ext_manual_hint": "Open the extension (Chrome's puzzle-piece icon) and paste these two values. If you share the code by mistake, make a new one.",
@@ -851,7 +857,7 @@ for _lang, _texts in {
         "ext_s4": "Clique em “Carregar sem compactação” e escolha a pasta builder-badge-coach.",
         "ext_s5": "Volte a esta página, recarregue e toque em “Conectar a extensão”.",
         "ext_connect": "Conectar a extensão",
-        "ext_connected": "Conectada. A partir de agora ela marca sua visita quando você entra no Builder Center.",
+        "ext_connected": "Conectada. Quando você abre o Builder Center com a sessão iniciada, ela marca sua visita e traz seus dias da AWS. Recarregue esta página para vê-los.",
         "ext_missing": "Não vejo a extensão neste navegador. Termine os passos acima e recarregue esta página.",
         "ext_manual": "O botão não funciona? Conecte à mão",
         "ext_manual_hint": "Abra a extensão (o ícone de quebra-cabeça do Chrome) e cole estes dois dados. Se compartilhar o código por engano, gere outro.",
@@ -1042,6 +1048,13 @@ for _lang, _texts in {
     }
 }.items():
     S[_lang].update(_texts)
+
+# Qué falta para cada incentivo, de dónde salen las rachas y qué hace la extensión.
+for _lang, _texts in {'es': {'inc_title': 'Incentivos del grupo', 'inc_help': 'Los pone {leader}. Aquí ves qué cumples y qué te falta en cada uno.', 'inc_you_ok': 'Ya lo cumples', 'inc_you_miss': 'Te falta {n}', 'inc_until': 'Hasta el {date}', 'inc_c_active': 'Tener tu inscripción activa', 'inc_c_verified': 'Perfil verificado', 'inc_c_badges': '{have} de {need} badges', 'inc_c_share': 'Dejar que {leader} vea tu avance', 'inc_c_streak': '{have} de {need} días de racha de visitas', 'inc_fix_verified': 'Verificarlo', 'inc_fix_share': 'Activarlo', 'mk_yes': 'Listo', 'mk_no': 'Falta', 'mk_wait': 'Pendiente', 'verify_stakes': 'Mientras no lo compruebes, no entras en los incentivos del grupo.', 'w_today': 'hoy a las {time}', 'w_yesterday': 'ayer a las {time}', 'w_date': 'el {date} a las {time}', 'streak_src_aws': 'Leídas de tu perfil de AWS {when}.', 'streak_src_coach': 'Las cuenta el coach con lo que marcas. Con la extensión salen igual que en tu perfil de AWS.', 'ext_st_seen': 'Conectada (versión {ver}). Última señal {when}.', 'ext_st_oldver': 'anterior a la 1.5', 'ext_st_update': 'Hay una versión nueva ({latest}): lee también las rachas semanales y te avisa lo que marca.', 'ext_st_dl': 'Descargarla', 'ext_st_aws': 'Leyó tus rachas de AWS {when}. {list}.', 'ext_st_aws_wait': 'Todavía no ha leído tus rachas de AWS. Lo hace sola cuando abres Builder Center con tu sesión iniciada.', 'ext_st_never': 'Aún no ha llegado nada de la extensión.', 'l_inc_almost': 'Tienen los números, pero les falta algo ({n}):', 'l_why_verified': 'verificar su perfil', 'l_why_share': 'dejar ver su avance', 'l_ext_aws': 'Rachas leídas de AWS el {date}', 'l_ext_old': 'Extensión sin leer AWS: que la actualice'},
+    'en': {'inc_title': 'Group incentives', 'inc_help': "{leader} sets them. Here you can see what you already meet and what's missing for each one.", 'inc_you_ok': 'You qualify', 'inc_you_miss': '{n} missing', 'inc_until': 'Until {date}', 'inc_c_active': 'Have an active sign-up', 'inc_c_verified': 'Verified profile', 'inc_c_badges': '{have} of {need} badges', 'inc_c_share': 'Let {leader} see your progress', 'inc_c_streak': '{have} of {need} days of visit streak', 'inc_fix_verified': 'Verify it', 'inc_fix_share': 'Turn it on', 'mk_yes': 'Done', 'mk_no': 'Missing', 'mk_wait': 'Pending', 'verify_stakes': "Until you verify it, you don't count for the group's incentives.", 'w_today': 'today at {time}', 'w_yesterday': 'yesterday at {time}', 'w_date': 'on {date} at {time}', 'streak_src_aws': 'Read from your AWS profile {when}.', 'streak_src_coach': 'The coach counts what you check off. With the extension they match your AWS profile.', 'ext_st_seen': 'Connected (version {ver}). Last signal {when}.', 'ext_st_oldver': 'older than 1.5', 'ext_st_update': "There's a new version ({latest}): it also reads weekly streaks and tells you what it logs.", 'ext_st_dl': 'Download it', 'ext_st_aws': 'Read your AWS streaks {when}. {list}.', 'ext_st_aws_wait': "It hasn't read your AWS streaks yet. It does it on its own when you open Builder Center signed in.", 'ext_st_never': 'Nothing has arrived from the extension yet.', 'l_inc_almost': "They have the numbers but something's missing ({n}):", 'l_why_verified': 'verify their profile', 'l_why_share': 'share their progress', 'l_ext_aws': 'AWS streaks read on {date}', 'l_ext_old': 'Extension not reading AWS: they should update it'},
+    'pt': {'inc_title': 'Incentivos do grupo', 'inc_help': 'Quem define é {leader}. Aqui você vê o que já cumpre e o que falta em cada um.', 'inc_you_ok': 'Você já cumpre', 'inc_you_miss': 'Falta {n}', 'inc_until': 'Até {date}', 'inc_c_active': 'Ter sua inscrição ativa', 'inc_c_verified': 'Perfil verificado', 'inc_c_badges': '{have} de {need} badges', 'inc_c_share': 'Deixar {leader} ver seu progresso', 'inc_c_streak': '{have} de {need} dias de sequência de visitas', 'inc_fix_verified': 'Verificar', 'inc_fix_share': 'Ativar', 'mk_yes': 'Pronto', 'mk_no': 'Falta', 'mk_wait': 'Pendente', 'verify_stakes': 'Enquanto não comprovar, você não entra nos incentivos do grupo.', 'w_today': 'hoje às {time}', 'w_yesterday': 'ontem às {time}', 'w_date': 'em {date} às {time}', 'streak_src_aws': 'Lidas do seu perfil da AWS {when}.', 'streak_src_coach': 'O coach conta o que você marca. Com a extensão elas ficam iguais ao seu perfil da AWS.', 'ext_st_seen': 'Conectada (versão {ver}). Último sinal {when}.', 'ext_st_oldver': 'anterior à 1.5', 'ext_st_update': 'Há uma versão nova ({latest}): ela também lê as sequências semanais e avisa o que marca.', 'ext_st_dl': 'Baixar', 'ext_st_aws': 'Leu suas sequências da AWS {when}. {list}.', 'ext_st_aws_wait': 'Ainda não leu suas sequências da AWS. Ela faz isso sozinha quando você abre o Builder Center com a sessão iniciada.', 'ext_st_never': 'Ainda não chegou nada da extensão.', 'l_inc_almost': 'Têm os números, mas falta algo ({n}):', 'l_why_verified': 'verificar o perfil', 'l_why_share': 'compartilhar o progresso', 'l_ext_aws': 'Sequências lidas da AWS em {date}', 'l_ext_old': 'Extensão sem ler a AWS: precisa atualizar'}}.items():
+    S[_lang].update(_texts)
+
 
 MONTHS = {
     "es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],

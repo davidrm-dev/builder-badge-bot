@@ -237,3 +237,28 @@ def test_typed_streak_does_not_mark_today_as_done(aws, fake_api, outbox):
     # La cuenta real que lee la extensión manda sobre la escrita a mano.
     apply_aws_progress(Store(), Store().get(st.sid), {"like": {"count": 28, "day": sk.utc_today().isoformat()}})
     assert Store().get(st.sid).streak_like == 28
+
+
+def test_extension_brings_in_a_running_streak(aws, fake_api, outbox):
+    """Lo que manda la 1.5: el avance de cada badge. Quien ya llevaba 28 días queda en 28, no en 1."""
+    import json
+    from datetime import timedelta
+
+    from badgecore import streaks as sk
+    from mailbot import progress, tokens, web
+    from mailbot.store import Store
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    today = sk.utc_today()
+    auth = {"authorization": f"Bearer {tokens.make('ext', st.sid, v=1)}", "x-bbb-version": "1.5.1"}
+    badges = [{"id": f"activity_badge.visitor.streak.{n}day", "count": 28, "day": (today - timedelta(days=1)).isoformat()}
+              for n in (30, 45, 90)]
+    for body in ({"task": "sync", "badges": badges}, {"task": "visit"}):
+        resp = web.handler(event("POST", "/api/checkin", headers=auth, body=json.dumps(body)), None)
+        assert json.loads(resp["body"])["ok"]
+    saved = Store().get(st.sid)
+    visit = next(s for s in progress.for_student(Store(), saved).streaks if s.metric == "visit")
+    assert (visit.current, visit.goal, visit.eta) == (29, 30, today + timedelta(days=1))
+    page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
+    assert "1.5.1" in page and 'id="bbb-pull"' in page

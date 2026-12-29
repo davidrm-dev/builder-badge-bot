@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Builder Badge Coach",
-  "version": "1.4.0",
+  "version": "1.5.1",
   "description": "Marca tu visita, tus likes y tus lecturas en AWS Builder Center para el coach de badges de tu grupo. No es de AWS.",
   "permissions": [
     "storage"

@@ -21,10 +21,10 @@ from badgecore import streaks as sk
 
 from . import render as r
 from .i18n import LANG_NAMES, LANGS, day_unit, norm, short_date, t
+from .incentives import ACTIVE_STATES, almost, qualifies
 from .store import Student
 from .sync import cached_streak
 
-ACTIVE_STATES = ("active", "paused")
 NOT_IN_GROUP = ("pending", "awaiting", "unsubscribed")  # sin confirmar, esperando al líder o dados de baja
 
 
@@ -48,36 +48,7 @@ def row_state(st: Student, today: date) -> tuple[str, int]:
     return ("risk" if risk else "ok"), visit
 
 
-def qualifies(st: Student, inc: dict, today: date) -> bool:
-    # Solo perfiles verificados: si no, cualquiera reclama el premio inscribiéndose con el perfil de otro.
-    if st.status not in ACTIVE_STATES or not st.verified:
-        return False
-    until = inc.get("until")
-    if until and today > date.fromisoformat(until):
-        return False
-    if int(st.badge_count or 0) < int(inc.get("min_badges") or 0):
-        return False
-    need = int(inc.get("min_visit_streak") or 0)
-    if need:
-        if not st.share_progress:
-            return False
-        return cached_streak(st, "visit", today)[0] >= need
-    return True
-
-
-# Íconos de trazo (24x24, currentColor). Decorativos: siempre van junto a un texto.
-_ICON_PATHS = {
-    "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
-    "refresh": '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
-}
-
-
-def icon(name: str, size: int = 18) -> str:
-    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
-            f'{_ICON_PATHS[name]}</svg>')
+icon = r.icon
 
 
 def qr_svg(url: str) -> str:
@@ -111,6 +82,16 @@ _MONTHS_FULL = {
 
 def MONTHS_FULL(lang: str, day: date) -> str:
     return f"{_MONTHS_FULL[norm(lang)][day.month - 1].capitalize()} {day.year}"
+
+
+def _ext_line(lang: str, st: Student) -> str:
+    """Si la extensión de esta persona ya cuadró sus rachas con AWS, y cuándo."""
+    if st.aws_sync_at:
+        when = short_date(date.fromisoformat(st.aws_sync_at[:10]), lang)
+        return f'<p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "l_ext_aws", date=when))}</p>'
+    if st.ext_seen:
+        return f'<p class="small muted" style="margin:6px 0 0">{r.esc(t(lang, "l_ext_old"))}</p>'
+    return ""
 
 
 def _verified(lang: str, st: Student, compact: bool = False) -> str:
@@ -201,6 +182,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   {r.web_tiles(int(st.badge_count or 0), total=max(cat.GOAL, int(st.badge_count or 0)), small=True)}
   <div class="spread small"><b>{_count_label(int(st.badge_count or 0))}</b><span class="muted">{r.esc(t(lang, "m_visit"))}: {r.esc(streak)}</span>
   <span class="pill {state}">{r.esc(status_label.get(state, state))}</span></div>
+  {_ext_line(lang, st)}
   <form method="post" action="/leader/remove" data-act="remove" data-name="{r.esc(name)}" style="margin-top:10px">{_hidden(csrf, sid=st.sid)}
   <button class="ghost" style="min-height:36px;padding:4px 12px;font-size:14px">{r.esc(t(lang, "l_remove"))}</button></form>
 </article>""")
@@ -257,6 +239,14 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
     inc_cards, to_congratulate = [], 0
     for inc in cfg.get("incentives") or []:
         ok = [s for s in everyone if qualifies(s, inc, today)]
+        # Quien ya tiene los números pero no aparece, con el porqué: el líder no tiene que adivinarlo.
+        near = [(s, why) for s in everyone if s not in ok and (why := almost(s, inc, today))]
+        near_html = ""
+        if near:
+            lis = "".join(f'<li><b>{r.esc(s.name or s.alias)}</b>: {r.esc(", ".join(t(lang, "l_why_" + w) for w in why))}</li>'
+                          for s, why in near[:8])
+            near_html = (f'<p class="small muted" style="margin:8px 0 0">{r.esc(t(lang, "l_inc_almost", n=len(near)))}</p>'
+                         f'<ul class="near small">{lis}</ul>')
         sent = awards.get(inc["id"], set())
         pending = [s for s in ok if s.sid not in sent]
         to_congratulate += len(pending)
@@ -267,7 +257,7 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
         inc_cards.append(f"""<div class="card" data-id="inc-{r.esc(inc["id"])}">
   <div class="spread"><h3 style="margin:0">{r.esc(inc["title"])}</h3><span class="pill">{r.esc(t(lang, "l_inc_qualified", n=len(ok)))}</span></div>
   <p class="small muted" style="margin:6px 0">{r.esc(_rule(lang, inc))}{" · " + r.esc(inc["reward"]) if inc.get("reward") else ""}</p>
-  <div class="row" style="gap:6px;margin:10px 0">{faces}</div>
+  <div class="row" style="gap:6px;margin:10px 0">{faces}</div>{near_html}
   <div class="row">{notify}
   <button type="button" class="ghost" data-edit="{r.esc(json.dumps(inc, ensure_ascii=False))}">{r.esc(t(lang, "l_inc_edit"))}</button>
   <form method="post" action="/leader/incentive/delete" data-act="inc-delete" data-name="{r.esc(inc["title"])}">{_hidden(csrf, id=inc["id"])}
@@ -378,11 +368,11 @@ def dashboard(students: list[Student], cfg: dict, *, lang: str, base: str, csrf:
   {note}
   <div class="spread"><h1 style="margin:0">{r.esc(t(lang, "l_title"))}</h1>
   <div class="toolbar">
-    <button type="button" class="ghost" data-open="dlg-inc">{r.esc(t(lang, "l_btn_incentives"))}{congrats}</button>
-    <button type="button" class="ghost" data-open="dlg-phr">{r.esc(t(lang, "l_btn_phrases"))}</button>
-    <button type="button" class="ghost" data-open="dlg-hist">{r.esc(t(lang, "l_btn_history"))}</button>
-    <button type="button" class="ghost" data-open="dlg-img">{r.esc(t(lang, "l_img_btn"))}</button>
-    <a class="btn ghost" href="/leader/export.csv">{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{r.esc(t(lang, "l_logout"))}</a>
+    <button type="button" class="ghost" data-open="dlg-inc">{icon("gift")}{r.esc(t(lang, "l_btn_incentives"))}{congrats}</button>
+    <button type="button" class="ghost" data-open="dlg-phr">{icon("message")}{r.esc(t(lang, "l_btn_phrases"))}</button>
+    <button type="button" class="ghost" data-open="dlg-hist">{icon("clock")}{r.esc(t(lang, "l_btn_history"))}</button>
+    <button type="button" class="ghost" data-open="dlg-img">{icon("image")}{r.esc(t(lang, "l_img_btn"))}</button>
+    <a class="btn ghost" href="/leader/export.csv">{icon("download")}{r.esc(t(lang, "l_export"))}</a><a class="btn ghost" href="/leader/logout">{icon("logout")}{r.esc(t(lang, "l_logout"))}</a>
   </div></div>
   {kpi_html}
   {invite_card}
