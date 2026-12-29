@@ -262,3 +262,36 @@ def test_extension_brings_in_a_running_streak(aws, fake_api, outbox):
     assert (visit.current, visit.goal, visit.eta) == (29, 30, today + timedelta(days=1))
     page = web.handler(event("GET", "/me", query=f"t={tokens.make('me', st.sid)}"), None)["body"]
     assert "1.5.1" in page and 'id="bbb-pull"' in page
+
+
+def test_panel_refreshes_badges_won_after_the_daily_sync(aws, fake_api, outbox):
+    """Alguien ganó su badge 20 por la tarde y el panel siguió en 19 hasta el correo del día siguiente."""
+    import re
+
+    from badgecore import builder_api as api
+    from mailbot import scheduler, tokens, web
+    from mailbot.store import Store
+    from mailbot.sync import sync_badges
+
+    st, _ = _signup(fake_api, outbox)
+    Store().activate(st.sid)
+    sync_badges(Store(), Store().get(st.sid))
+    before = Store().get(st.sid).badge_count
+    fake_api["badges"].append(api.AwardedBadge("activity_badge.featured.poll.streak.week", "Poll Regular", "", 1.8e12))
+
+    session = tokens.make("session", "lider@tugrupo.org")
+    cookies = [f"bbb_s={session}"]
+
+    def refresh(csrf):
+        return web.handler(event("POST", "/leader/refresh", form={"csrf": csrf}, cookies=cookies, headers={"x-bbb": "1"}), None)
+
+    csrf = tokens.csrf(session)
+    assert refresh("falso")["statusCode"] == 403
+    assert json.loads(refresh(csrf)["body"])["changed"] == 0  # se leyó hace menos de 10 minutos
+    Store().update(st.sid, last_sync="2026-12-19T00:00:00+00:00")
+    assert json.loads(refresh(csrf)["body"])["changed"] == 1
+    assert Store().get(st.sid).badge_count == before + 1
+    # Leerla desde el panel no le quita el aviso de "Badge nueva" en su correo, y sale una sola vez.
+    scheduler.run(datetime(2026, 12, 21, 13, 5, tzinfo=UTC))
+    assert re.search("Poll Regular", next(outbox.glob("*-daily.html")).read_text(encoding="utf-8"))
+    assert not Store().get(st.sid).news

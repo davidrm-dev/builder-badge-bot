@@ -76,6 +76,9 @@ class Student:
     last_sync: str | None = None
     badge_count: int = 0
     badge_keys: list[str] = field(default_factory=list)
+    # Lo ganado que todavía no se le ha contado por correo: las badges también se leen fuera del correo diario.
+    news: list[str] = field(default_factory=list)
+    news_milestones: list[int] = field(default_factory=list)
     last_checkin: str | None = None
     ext_token_ver: int = 1
     last_confirm_at: int = 0

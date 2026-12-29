@@ -519,6 +519,12 @@ LEADER_JS = r"""
   }
   var fail = function (j) { toast((j && j.error && j.error.length > 8) ? j.error : T.l_t_error, { err: true }); refresh(); };
 
+  // Al abrir el panel se leen otra vez las badges de AWS. Si alguien ganó una, se repintan las partes.
+  (function () {
+    var c = $('input[name="csrf"]');
+    if (c) post('/leader/refresh', new URLSearchParams({ csrf: c.value })).then(function (j) { if (j.changed) refresh(); }).catch(function () {});
+  })();
+
   // Acciones con espera: se ven hechas al instante y llegan al servidor a los 6 s si no se deshacen.
   function later(key, url, data, hide, show, msg) {
     hide();

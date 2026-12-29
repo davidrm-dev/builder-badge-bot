@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta
 
 from badgecore import builder_api as api
@@ -16,9 +18,12 @@ log = logging.getLogger("mailbot.sync")
 MAX_DECLARED = 120  # la meta más larga es de 90 días
 
 
-def sync_badges(store: Store, st: Student, now: datetime | None = None) -> tuple[list[str], list[tuple[int, dict]]]:
-    """Trae las badges de AWS. Devuelve (nombres nuevos, hitos de recompensa recién cruzados)."""
-    awarded = api.get_awarded_badges(st.bp_id)
+def sync_badges(store: Store, st: Student, now: datetime | None = None,
+                awarded: list[api.AwardedBadge] | None = None) -> tuple[list[str], list[tuple[int, dict]]]:
+    """Trae las badges de AWS (o usa `awarded`, si ya se pidieron). Devuelve (nombres nuevos, hitos de recompensa
+    recién cruzados) y los deja en `news` hasta que salga el siguiente correo."""
+    if awarded is None:
+        awarded = api.get_awarded_badges(st.bp_id)
     known = store.badge_ids(st.sid)
     first_sync = not st.last_sync
     new_names: list[str] = []
@@ -44,9 +49,49 @@ def sync_badges(store: Store, st: Student, now: datetime | None = None) -> tuple
     stamp = (now or sk.utc_now()).isoformat(timespec="seconds")
     store.update(st.sid, badge_count=count, badge_keys=sorted(keys), last_sync=stamp)
     st.badge_count, st.badge_keys, st.last_sync = count, sorted(keys), stamp
+    if new_names or crossed:
+        st.news = [*(st.news or []), *new_names]
+        st.news_milestones = sorted({*(st.news_milestones or []), *(n for n, _ in crossed)})
+        store.update(st.sid, news=st.news, news_milestones=st.news_milestones)
     if backfilled:
         refresh_streak_cache(store, st)
     return new_names, crossed
+
+
+REFRESH_AFTER = timedelta(minutes=10)
+REFRESH_MAX = 60  # por visita al panel: en un grupo grande, las más viejas primero
+
+
+def refresh_stale(store: Store, students: list[Student], now: datetime | None = None, budget: float = 9.0) -> int:
+    """Pone al día las badges de quienes se consultaron hace rato. Devuelve a cuántos les cambió la cuenta.
+    Las consultas a AWS van en paralelo; lo guardado, en orden (el cliente de DynamoDB no se comparte entre hilos)."""
+    now = now or sk.utc_now()
+    limit = (now - REFRESH_AFTER).isoformat(timespec="seconds")
+    stale = sorted((s for s in students if s.status in ("active", "paused") and (s.last_sync or "") < limit),
+                   key=lambda s: s.last_sync or "")[:REFRESH_MAX]
+    if not stale:
+        return 0
+    end, changed = time.monotonic() + budget, 0
+    pool = ThreadPoolExecutor(max_workers=8)
+    jobs = {pool.submit(api.get_awarded_badges, s.bp_id): s for s in stale}
+    try:
+        for job in as_completed(jobs, timeout=budget):
+            st = jobs[job]
+            try:
+                awarded = job.result()
+            except api.BuilderApiError as exc:
+                log.warning("Sin sync para %s: %s", st.sid, exc)
+                continue
+            before = int(st.badge_count or 0)
+            sync_badges(store, st, now, awarded)
+            changed += st.badge_count != before
+            if time.monotonic() > end:
+                break
+    except TimeoutError:
+        log.warning("Quedaron perfiles sin actualizar: AWS tardó demasiado")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return changed
 
 
 def _confirm_streak_days(store: Store, st: Student, metric: str, target: int, epoch: float | None,

@@ -27,6 +27,7 @@ from .sync import (
     apply_aws_progress,
     aws_progress_from_badges,
     declare_streaks,
+    refresh_stale,
     refresh_streak_cache,
     sync_badges,
 )
@@ -584,6 +585,14 @@ def leader_page(req: Req, notice: str | None = None) -> dict:
                                  join_mode=c.get("join_mode", "approval"), history=store().history()), cookies=cookies)
 
 
+def leader_refresh(req: Req) -> dict:
+    """El panel lo pide al abrirse: las badges se leen de AWS una vez al día con el correo, y alguien pudo ganar otra."""
+    _who, bad = _guard(req)
+    if bad:
+        return bad
+    return _reply(req, "/leader", changed=refresh_stale(store(), store().students()))
+
+
 def leader_login(req: Req) -> dict:
     c = cfg()
     lang = _leader_lang(req, c)
@@ -826,7 +835,8 @@ ROUTES = {
     ("GET", "/me/delete"): me_delete_confirm, ("POST", "/me/delete/confirm"): me_delete_confirm,
     ("GET", "/u"): unsubscribe, ("POST", "/u"): unsubscribe,
     ("POST", "/api/checkin"): ext_checkin, ("OPTIONS", "/api/checkin"): ext_checkin,
-    ("GET", "/leader"): leader_page, ("POST", "/leader/login"): leader_login, ("GET", "/leader/auth"): leader_auth,
+    ("GET", "/leader"): leader_page, ("POST", "/leader/login"): leader_login,
+    ("POST", "/leader/refresh"): leader_refresh, ("GET", "/leader/auth"): leader_auth,
     ("GET", "/leader/logout"): leader_logout, ("GET", "/leader/export.csv"): leader_export,
     ("GET", "/leader/qr.png"): leader_qr,
     ("POST", "/leader/phrases"): leader_phrases, ("POST", "/leader/incentive"): leader_incentive,
