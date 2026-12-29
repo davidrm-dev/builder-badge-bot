@@ -56,6 +56,7 @@ El bot de Telegram original vive aparte, en [davidrm-dev/builder-badge-bot-teleg
 
 - Se inscribe con su correo y su alias de Builder Center; confirma desde el correo.
 - Cada correo trae sus 21 casillas, su racha, la próxima badge que le conviene y una frase de su líder.
+- Crea imágenes para Instagram con su avance, su racha, su última badge o su logro al llegar a 21.
 - En su panel marca lo que hizo (o lo marca la extensión), cambia hora, frecuencia e idioma, pausa
   o borra todo.
 - Decide si su líder ve sus rachas y su foto. Las badges ya son públicas en su perfil.
@@ -63,6 +64,7 @@ El bot de Telegram original vive aparte, en [davidrm-dev/builder-badge-bot-teleg
 ## Para el líder
 
 - Ve a todo el grupo: foto, X/21, racha y estado (al día, en riesgo, sin actividad).
+- Quienes ya llegaron a 21 salen destacados, con una imagen para felicitarlos. Solo se nombra a quien deja ver su avance.
 - Filtra por mes de ingreso, busca y descarga CSV.
 - Crea incentivos ("primeros 10 en llegar a 7 → sticker") y felicita por correo a quien los cumple.
 - Escribe sus frases; cada correo lleva una al azar con su nombre.
